@@ -1,0 +1,42 @@
+name: CardioScreen
+options:
+  bundleIdPrefix: com.diploma
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: ru
+packages:
+  CardioCore:
+    path: CardioCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CardioScreen:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: ["Model"]
+      # Trained model: CardioModel.mlpackage + metadata.json from cardio_result.zip. The app builds and says so when it is absent.
+      - path: App/Model/CardioModel.mlpackage
+        optional: true
+      - path: App/Model/metadata.json
+        optional: true
+        buildPhase: resources
+    dependencies:
+      - package: CardioCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.diploma.cardioscreen
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Кардиоскрин
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSMicrophoneUsageDescription: Микрофон нужен, чтобы записать тоны сердца. Записи хранятся только на этом телефоне.

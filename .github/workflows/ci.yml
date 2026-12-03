@@ -1,0 +1,51 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ml:
+    # macOS because only there Core ML can be executed and compared with PyTorch
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e "ml[export,coreml,dev]"
+      - run: cd ml && python -m pytest -q
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests (parity with Python)
+        run: cd ios/CardioCore && swift test
+      - run: brew install xcodegen
+      - run: cd ios && xcodegen generate
+      - name: Unsigned device build
+        run: |
+          cd ios
+          xcodebuild -project CardioScreen.xcodeproj -scheme CardioScreen -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir -p ipa/Payload && cp -R build/Build/Products/Release-iphoneos/CardioScreen.app ipa/Payload/
+          cd ipa && zip -qry CardioScreen-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: CardioScreen-ipa, path: ios/ipa/CardioScreen-unsigned.ipa }
+      - name: Simulator screenshots
+        run: |
+          cd ios
+          xcodebuild -project CardioScreen.xcodeproj -scheme CardioScreen -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$DEV" && xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/CardioScreen.app
+          mkdir -p shots
+          xcrun simctl launch "$DEV" com.diploma.cardioscreen && sleep 8 && xcrun simctl io "$DEV" screenshot shots/1-start.png
+          xcrun simctl terminate "$DEV" com.diploma.cardioscreen
+          xcrun simctl launch "$DEV" com.diploma.cardioscreen -acceptedDisclaimer YES && sleep 8 && xcrun simctl io "$DEV" screenshot shots/2-home.png
+      - uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: ios/shots }
