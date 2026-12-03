@@ -17,14 +17,8 @@ targets:
     type: application
     platform: iOS
     sources:
+      # App/Model receives CardioModel.mlpackage + metadata.json from cardio_result.zip; without them the app builds and says so.
       - path: App
-        excludes: ["Model"]
-      # Trained model: CardioModel.mlpackage + metadata.json from cardio_result.zip. The app builds and says so when it is absent.
-      - path: App/Model/CardioModel.mlpackage
-        optional: true
-      - path: App/Model/metadata.json
-        optional: true
-        buildPhase: resources
     dependencies:
       - package: CardioCore
     settings:
