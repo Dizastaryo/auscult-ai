@@ -144,14 +144,17 @@ struct ResultCardView: View {
             VStack(spacing: 0) {
                 ForEach(t.rows, id: \.label) { r in
                     Divider1()
+                    // a value is never cut: "снижения нет" shortened to "снижен…" would read as the opposite
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
-                        Text(r.label).foregroundStyle(Palette.ink2).lineLimit(1).layoutPriority(1)
+                        Text(r.label).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        HStack(spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(r.value).font(r.mono ? Typo.mono(15, .medium) : Typo.sans(15, .semibold)).multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
                             if r.good { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
                         }
                         .foregroundStyle(r.good ? Palette.ok : Palette.ink)
+                        .layoutPriority(1)
                     }
                     .font(Typo.sans(15)).padding(.vertical, 10)
                 }
