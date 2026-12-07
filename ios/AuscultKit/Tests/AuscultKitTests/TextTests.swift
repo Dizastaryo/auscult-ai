@@ -24,12 +24,17 @@ final class AudioInfoTests: XCTestCase {
         // fLaC + STREAMINFO header (last block, length 34): 44100 Hz, 2 channels, 16 bits, 441000 samples = 10 s
         var b: [UInt8] = Array("fLaC".utf8) + [0x80, 0x00, 0x00, 0x22]
         b += [0x10, 0x00, 0x10, 0x00, 0, 0, 0, 0, 0, 0]
-        let rate = 44100, channels = 2, bits = 16, total = 441_000
-        // one byte at a time: a single long expression is too slow for the type checker
+        let rate: Int = 44100, channels: Int = 2, bits: Int = 16, total: Int = 441_000
+        // one byte at a time, each part typed: long literal expressions are too slow for the type checker
+        let rateLow: Int = (rate & 0xF) << 4
+        let chans: Int = (channels - 1) << 1
+        let bitsHigh: Int = (bits - 1) >> 4
+        let bitsLow: Int = ((bits - 1) & 0xF) << 4
+        let totalHigh: Int = (total >> 32) & 0xF
         let b10 = UInt8(rate >> 12)
         let b11 = UInt8((rate >> 4) & 0xFF)
-        let b12 = UInt8(((rate & 0xF) << 4) | ((channels - 1) << 1) | ((bits - 1) >> 4))
-        let b13 = UInt8((((bits - 1) & 0xF) << 4) | ((total >> 32) & 0xF))
+        let b12 = UInt8(rateLow | chans | bitsHigh)
+        let b13 = UInt8(bitsLow | totalHigh)
         let b14 = UInt8((total >> 24) & 0xFF)
         let b15 = UInt8((total >> 16) & 0xFF)
         let b16 = UInt8((total >> 8) & 0xFF)
