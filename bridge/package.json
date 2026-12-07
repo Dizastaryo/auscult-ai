@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/bridge.js",
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "dependencies": {
     "baileys": "7.0.1",

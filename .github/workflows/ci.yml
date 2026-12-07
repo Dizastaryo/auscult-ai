@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch && pip install -e "ml[dev]"
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision && pip install -e "ml[dev]"
       - run: cd ml && python -m pytest -q -x
 
   server:
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: sudo apt-get install -y libsndfile1
-      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch && pip install -e ml -e "server[dev]"
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision && pip install -e ml -e "server[dev]"
       - run: cd server && python -m pytest -q
 
   web:

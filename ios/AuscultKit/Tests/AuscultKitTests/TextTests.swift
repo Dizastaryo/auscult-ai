@@ -25,9 +25,16 @@ final class AudioInfoTests: XCTestCase {
         var b: [UInt8] = Array("fLaC".utf8) + [0x80, 0x00, 0x00, 0x22]
         b += [0x10, 0x00, 0x10, 0x00, 0, 0, 0, 0, 0, 0]
         let rate = 44100, channels = 2, bits = 16, total = 441_000
-        b += [UInt8(rate >> 12), UInt8((rate >> 4) & 0xFF), UInt8(((rate & 0xF) << 4) | ((channels - 1) << 1) | ((bits - 1) >> 4))]
-        b += [UInt8((((bits - 1) & 0xF) << 4) | ((total >> 32) & 0xF)), UInt8((total >> 24) & 0xFF), UInt8((total >> 16) & 0xFF),
-              UInt8((total >> 8) & 0xFF), UInt8(total & 0xFF)]
+        // one byte at a time: a single long expression is too slow for the type checker
+        let b10 = UInt8(rate >> 12)
+        let b11 = UInt8((rate >> 4) & 0xFF)
+        let b12 = UInt8(((rate & 0xF) << 4) | ((channels - 1) << 1) | ((bits - 1) >> 4))
+        let b13 = UInt8((((bits - 1) & 0xF) << 4) | ((total >> 32) & 0xF))
+        let b14 = UInt8((total >> 24) & 0xFF)
+        let b15 = UInt8((total >> 16) & 0xFF)
+        let b16 = UInt8((total >> 8) & 0xFF)
+        let b17 = UInt8(total & 0xFF)
+        b += [b10, b11, b12, b13, b14, b15, b16, b17]
         b += [UInt8](repeating: 0, count: 16)
         let info = AudioInfo.read(Data(b))
         XCTAssertEqual(info?.format, .flac)
