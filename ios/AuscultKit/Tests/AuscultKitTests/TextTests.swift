@@ -1,0 +1,148 @@
+import Foundation
+import XCTest
+@testable import AuscultKit
+
+final class AudioInfoTests: XCTestCase {
+    func testWAVHeader() {
+        let info = AudioInfo.read(WAV.make(seconds: 20, rate: 4000))
+        XCTAssertEqual(info?.format, .wav)
+        XCTAssertEqual(info?.sampleRate, 4000)
+        XCTAssertEqual(info?.channels, 1)
+        XCTAssertEqual(info?.seconds ?? 0, 20, accuracy: 0.001)
+        XCTAssertNil(AudioInfo.check(WAV.make(seconds: 20)).1)
+    }
+
+    func testLimitsMatchTheServer() {
+        XCTAssertEqual(AudioInfo.check(WAV.make(seconds: 4)).1, .tooShort)
+        XCTAssertEqual(AudioInfo.check(WAV.make(seconds: 121, rate: 2000)).1, .tooLong)
+        XCTAssertEqual(AudioInfo.check(WAV.make(seconds: 10, rate: 1000)).1, .lowRate)
+        XCTAssertEqual(AudioInfo.check(Data("hello".utf8)).1, .notAudio)
+        XCTAssertEqual(AudioInfo.check(Data()).1, .notAudio)
+    }
+
+    func testFLACStreamInfo() {
+        // fLaC + STREAMINFO header (last block, length 34): 44100 Hz, 2 channels, 16 bits, 441000 samples = 10 s
+        var b: [UInt8] = Array("fLaC".utf8) + [0x80, 0x00, 0x00, 0x22]
+        b += [0x10, 0x00, 0x10, 0x00, 0, 0, 0, 0, 0, 0]
+        let rate = 44100, channels = 2, bits = 16, total = 441_000
+        b += [UInt8(rate >> 12), UInt8((rate >> 4) & 0xFF), UInt8(((rate & 0xF) << 4) | ((channels - 1) << 1) | ((bits - 1) >> 4))]
+        b += [UInt8((((bits - 1) & 0xF) << 4) | ((total >> 32) & 0xF)), UInt8((total >> 24) & 0xFF), UInt8((total >> 16) & 0xFF),
+              UInt8((total >> 8) & 0xFF), UInt8(total & 0xFF)]
+        b += [UInt8](repeating: 0, count: 16)
+        let info = AudioInfo.read(Data(b))
+        XCTAssertEqual(info?.format, .flac)
+        XCTAssertEqual(info?.sampleRate, 44100)
+        XCTAssertEqual(info?.channels, 2)
+        XCTAssertEqual(info?.seconds ?? 0, 10, accuracy: 0.001)
+    }
+
+    func testMultipartCarriesSitesAndFiles() {
+        var m = Multipart()
+        m.field("sites", "PV,MV")
+        m.file("files", name: "a\"b.wav", type: "audio/wav", data: Data([1, 2, 3]))
+        let body = String(decoding: m.finish(), as: UTF8.self)
+        XCTAssertTrue(body.contains("name=\"sites\"\r\n\r\nPV,MV\r\n"))
+        XCTAssertTrue(body.contains("filename=\"ab.wav\""))
+        XCTAssertTrue(body.hasSuffix("--\(m.boundary)--\r\n"))
+    }
+}
+
+final class TextTests: XCTestCase {
+    func testRussianNumbers() {
+        XCTAssertEqual([1, 2, 5, 11, 21, 22, 25, 111].map { Texts.plural($0, "год", "года", "лет") },
+                       ["год", "года", "лет", "лет", "год", "года", "лет", "лет"])
+    }
+
+    func testPhoneIsMasked() {
+        XCTAssertEqual(Texts.maskedPhone("+77011232145"), "+7 701 ••• 21 45")
+    }
+
+    func testChildCardFromCodes() throws {
+        let rec = try decode(NewMessages.self, "recordings").messages
+        let card = Texts.card(try XCTUnwrap(rec.compactMap(\.card).first))
+        XCTAssertTrue(card.kicker.hasPrefix("Детская модель · Алия, 6 лет"))
+        XCTAssertEqual(card.threshold, 0.45)
+        XCTAssertNotNil(card.scale)
+        XCTAssertEqual(card.rows.last?.value, "2 из 2 подошли")
+    }
+
+    func testAdultCardSaysTheAgeLimit() throws {
+        let card = Texts.card(try decode(ResultDetail.self, "result_adult").card)
+        XCTAssertTrue(card.kicker.hasPrefix("Взрослая модель · Айгерим, 34"))
+        XCTAssertEqual(card.rows.map(\.label), ["Ритм", "Пульс", "Насосная функция", "Записи"])
+        XCTAssertTrue(card.note?.contains("после 40 лет") ?? false)
+    }
+
+    func testSignsTitlesNeverSayDiagnosis() {
+        for v in Verdict.allCases {
+            let c = ResultCard(resultId: "r", person: "Алия", personId: nil, createdAt: Date(), verdict: v, model: "детская", reliability: "normal",
+                               urgentSymptoms: [], symptoms: nil, recordings: [], child: .init(verdict: v.rawValue, murmurHeard: true, resembles: "VSD"),
+                               adult: nil, branch: .child, ageYears: 6)
+            let t = Texts.card(c)
+            XCTAssertFalse(t.title.lowercased().contains("порок есть"))
+            XCTAssertEqual(t.rows.contains { $0.label == "Похоже на" }, v == .signs)
+        }
+    }
+
+    func testHistoryGroups() {
+        var cal = Calendar.russian
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let now = ServerDate.parse("2026-12-05T12:00:00Z")!
+        XCTAssertEqual(Texts.historyGroup(ServerDate.parse("2026-12-05T08:00:00Z")!, now: now, calendar: cal), "Сегодня")
+        XCTAssertEqual(Texts.historyGroup(ServerDate.parse("2026-12-04T08:00:00Z")!, now: now, calendar: cal), "Вчера")
+        XCTAssertEqual(Texts.historyGroup(ServerDate.parse("2026-11-18T08:00:00Z")!, now: now, calendar: cal), "Ноябрь")
+        XCTAssertEqual(Texts.historyGroup(ServerDate.parse("2025-11-18T08:00:00Z")!, now: now, calendar: cal), "Ноябрь 2025")
+    }
+}
+
+final class ReportTests: XCTestCase {
+    func testChildReport() throws {
+        let d = try decode(ResultDetail.self, "result_child")
+        let alia = try decode(Me.self, "me").people[1]
+        let r = Report.make(d, person: alia)
+        XCTAssertEqual(r.patient.map(\.label), ["Имя", "Дата рождения", "Дата проверки", "Жалобы (со слов родителя)", "Факторы риска", "Со слов"])
+        XCTAssertEqual(r.patient[3].value, "быстро устаёт")
+        XCTAssertEqual(r.recordings.map(\.label), ["Лёгочная точка (2)", "Митральная точка (4)"])
+        XCTAssertTrue(r.finding.contains("порог 0,45"))
+        XCTAssertTrue(r.method.contains("340"))
+        XCTAssertTrue(r.fileName.hasSuffix(".pdf"))
+    }
+
+    func testAdultReport() throws {
+        let r = Report.make(try decode(ResultDetail.self, "result_adult"), person: nil)
+        XCTAssertTrue(r.finding.hasPrefix("Ритм:"))
+        XCTAssertTrue(r.limits.contains("40"))
+        XCTAssertEqual(r.recordings.count, 4)
+    }
+}
+
+final class ServerAndFilesTests: XCTestCase {
+    func testServerAddressAsTyped() {
+        XCTAssertEqual(ServerURL.normalize("192.168.1.5")?.absoluteString, "http://192.168.1.5:8000")
+        XCTAssertEqual(ServerURL.normalize(" 192.168.1.5:9000/ ")?.absoluteString, "http://192.168.1.5:9000")
+        XCTAssertEqual(ServerURL.normalize("http://10.0.0.2:8000/v1/chats")?.absoluteString, "http://10.0.0.2:8000")
+        XCTAssertEqual(ServerURL.normalize("Mac.local")?.absoluteString, "http://mac.local:8000")
+        XCTAssertEqual(ServerURL.normalize("api.example.ru")?.absoluteString, "https://api.example.ru")
+        XCTAssertEqual(ServerURL.normalize("https://api.example.ru/")?.absoluteString, "https://api.example.ru")
+        for bad in ["", "ftp://x.ru", "http://", "a b", "1.2.3.4:99999", "host:abc"] { XCTAssertNil(ServerURL.normalize(bad), bad) }
+        XCTAssertEqual(ServerURL.label(URL(string: "http://192.168.1.5:8000")!), "192.168.1.5:8000")
+    }
+
+    func testPointFromFileName() {
+        XCTAssertEqual(Texts.site(fromFileName: "50001_AV.wav"), .AV)
+        XCTAssertEqual(Texts.site(fromFileName: "child-murmur_MV.wav"), .MV)
+        XCTAssertEqual(Texts.site(fromFileName: "1005263204_APEX_PCG.wav"), .MV)
+        XCTAssertEqual(Texts.site(fromFileName: "adult-low-ef_TV.flac"), .TV)
+        XCTAssertNil(Texts.site(fromFileName: "child-asd.wav"))
+        XCTAssertNil(Texts.site(fromFileName: "Recording 12.wav"))
+    }
+}
+
+final class LegalTests: XCTestCase {
+    func testDocumentsAreComplete() {
+        XCTAssertEqual(Legal.all.map(\.id), ["terms", "privacy"])
+        for d in Legal.all { XCTAssertGreaterThanOrEqual(d.sections.count, 5, d.id) }
+        XCTAssertTrue(Legal.privacy.sections.contains { $0.text.contains("Claude") }, "the transfer to the AI provider is disclosed")
+        XCTAssertTrue(Legal.consentLine.contains("данных о здоровье"))
+    }
+}

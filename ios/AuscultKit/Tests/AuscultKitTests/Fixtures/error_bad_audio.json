@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "unreadable_audio",
+  "message": "Файл не похож на аудиозапись WAV или FLAC."
+ }
+}

@@ -1,19 +1,18 @@
-"""Dataset download: python -m cardio.download --root data [--external]"""
+"""Datasets and pretrained weights: python -m cardio.download --root data --set children|adults"""
 import argparse
-import re
+import hashlib
 import shutil
-import urllib.parse
 import urllib.request
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-S3 = "https://physionet-open.s3.amazonaws.com"
-CIRCOR_ZIP = f"{S3}/circor-heart-sound/circor-heart-sound-1.0.3.zip"
-P2016_PREFIX = "challenge-2016/1.0.0"
-# Pinned commit: the repository can change, the experiment must not.
-BMD_COMMIT = "4745751855d15ff5fc9aaed29c32ad3ec7a5d409"
-BMD_ZIP = f"https://codeload.github.com/sani002/BMD-HS-Dataset/zip/{BMD_COMMIT}"
+CIRCOR_ZIP = "https://physionet-open.s3.amazonaws.com/circor-heart-sound/circor-heart-sound-1.0.3.zip"
+HFREF = "https://zenodo.org/records/16934966/files"
+HFREF_FILES = {"HFrEF_5_folds": "a84763772612104afb2c2b4bcabcedd8", "HFrEF_community_scenario_test_set": "184483385b61e55a0dc3608f63acece1"}     # md5
+# M2D (Niizumi et al.), self-supervised on AudioSet: no heart sounds inside, so nothing of our test people leaks in. Research licence.
+M2D_ZIP = "https://github.com/nttcslab/m2d/releases/download/v0.1.0/m2d_vit_base-80x608p16x16-220930-mr7_enconly.zip"
+ZCH_ZIP = "https://github.com/WeiJieOvO/ZCHSound-Dataset/raw/main/ZCHSound.zip"
+ZCH_SHA256 = "112432cb10c5ab768cabf217f0a090a20bd0102b093d8b42dbdabc19e39b58b7"    # Git LFS object id
 
 
 def fetch(url: str, dst: Path, retries: int = 4) -> Path:
@@ -45,50 +44,32 @@ def safe_extract(archive: Path, dst: Path) -> None:
         z.extractall(base)
 
 
-def _archive(url: str, root: Path, name: str) -> None:
+def _archive(url: str, root: Path, name: str, digest: str | None = None) -> None:
     done = root / name / ".complete"
     if done.exists():
         return
     z = fetch(url, root / f"{name}.zip")
+    if digest and hashlib.new("md5" if len(digest) == 32 else "sha256", z.read_bytes()).hexdigest() != digest:
+        z.unlink()
+        raise RuntimeError(f"{name}: the file changed on the server, the experiment would not be reproducible")
     safe_extract(z, root / name)
     done.touch()
     z.unlink()
 
 
-def s3_keys(prefix: str) -> list[str]:
-    keys, token = [], ""
-    while True:
-        url = f"{S3}/?list-type=2&prefix={prefix}"
-        if token:
-            url += f"&continuation-token={urllib.parse.quote(token, safe='')}"
-        xml = urllib.request.urlopen(url, timeout=60).read().decode()
-        keys += re.findall(r"<Key>([^<]+)</Key>", xml)
-        m = re.search(r"<NextContinuationToken>([^<]+)<", xml)
-        if not m:
-            return keys
-        token = m.group(1)
-
-
-def physionet2016(root: Path) -> None:
-    base = root / "physionet2016"
-    if (base / ".complete").exists():
-        return
-    keys = [k for sub in "abcdef" for k in s3_keys(f"{P2016_PREFIX}/training-{sub}/") if k.endswith((".wav", "REFERENCE.csv"))]
-    with ThreadPoolExecutor(16) as pool:
-        list(pool.map(lambda k: fetch(f"{S3}/{k}", base / k[len(P2016_PREFIX) + 1:]), keys))
-    (base / ".complete").touch()
-
-
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, default=Path("data"))
-    p.add_argument("--external", action="store_true", help="also fetch the external test sets")
+    p.add_argument("--set", choices=("children", "adults"), required=True)
     a = p.parse_args()
     a.root.mkdir(parents=True, exist_ok=True)
-    _archive(CIRCOR_ZIP, a.root, "circor")
-    if a.external:
-        physionet2016(a.root)
-        _archive(BMD_ZIP, a.root, "bmdhs")
+    _archive(M2D_ZIP, a.root, "m2d")
+    if a.set == "children":
+        _archive(CIRCOR_ZIP, a.root, "circor")
+        _archive(ZCH_ZIP, a.root, "zchsound", ZCH_SHA256)
+    else:
+        for name, md5 in HFREF_FILES.items():
+            _archive(f"{HFREF}/{name}.zip?download=1", a.root, name, md5)
 
 
 if __name__ == "__main__":

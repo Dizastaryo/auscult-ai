@@ -1,0 +1,47 @@
+{
+ "messages": [
+  {
+   "id": 5,
+   "role": "user",
+   "kind": "text",
+   "text": "Быстро устаёт",
+   "data": null,
+   "created_at": "2026-12-07T06:40:27.358615+00:00"
+  },
+  {
+   "id": 6,
+   "role": "assistant",
+   "kind": "record_request",
+   "text": null,
+   "data": {
+    "person_id": "95ca432bbf674ee8a97f61ca36237bb0",
+    "person": "Алия",
+    "age": "6 лет",
+    "branch": "child",
+    "model": "детская",
+    "reliability": "normal",
+    "sites": [
+     "AV",
+     "PV",
+     "TV",
+     "MV"
+    ],
+    "max_files": 4,
+    "seconds": {
+     "min": 5,
+     "best": 20,
+     "max": 120
+    }
+   },
+   "created_at": "2026-12-07T06:40:27.465979+00:00"
+  },
+  {
+   "id": 7,
+   "role": "assistant",
+   "kind": "text",
+   "text": "Прикрепите записи.",
+   "data": null,
+   "created_at": "2026-12-07T06:40:27.465979+00:00"
+  }
+ ]
+}

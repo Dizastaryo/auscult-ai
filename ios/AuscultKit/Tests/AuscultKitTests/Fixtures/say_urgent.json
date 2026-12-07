@@ -1,0 +1,32 @@
+{
+ "messages": [
+  {
+   "id": 13,
+   "role": "user",
+   "kind": "text",
+   "text": "Давит в груди",
+   "data": null,
+   "created_at": "2026-12-07T06:40:29.306221+00:00"
+  },
+  {
+   "id": 14,
+   "role": "assistant",
+   "kind": "urgent",
+   "text": null,
+   "data": {
+    "reasons": [
+     "chest_pain"
+    ]
+   },
+   "created_at": "2026-12-07T06:40:29.334569+00:00"
+  },
+  {
+   "id": 15,
+   "role": "assistant",
+   "kind": "text",
+   "text": "Позвоните 103.",
+   "data": null,
+   "created_at": "2026-12-07T06:40:29.334569+00:00"
+  }
+ ]
+}

@@ -19,3 +19,9 @@ local.properties
 .build/
 DerivedData/
 /ios/CardioCore/Info.plist
+node_modules/
+/admin/dist/
+/bridge/auth/
+/models/
+/server/data/
+.env

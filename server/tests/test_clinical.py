@@ -1,0 +1,56 @@
+"""The safety net under the assistant's plan: the least each situation needs, and that Claude can raise it but never lower it."""
+from heartapi.clinical import merge, need
+
+
+def plan(urgency="routine", specialist="therapist", tests=(), summary="."):
+    return {"urgency": urgency, "specialist": specialist, "tests": [{"code": t, "why": "x"} for t in tests], "summary": summary}
+
+
+def test_clean_sound_and_no_complaints_needs_nothing():
+    n = need(False, {"verdict": "no_signs", "adult": {"pumping_function": "no_signs", "rhythm": "regular"}}, [], [])
+    out = merge(plan(), n, child=False)
+    assert out["urgency"] == "routine" and out["specialist"] == "therapist" and out["tests"] == []
+    assert out["raised"] == {"urgency": False, "tests": []}
+
+
+def test_clean_sound_does_not_cancel_complaints():
+    """The case a recording cannot show: pain with effort and a normal sound still needs a cardiologist within days."""
+    n = need(False, {"verdict": "no_signs", "adult": {"pumping_function": "no_signs", "rhythm": "regular"}}, ["chest_pain_on_exertion"], [])
+    out = merge(plan(), n, child=False)
+    assert out["urgency"] == "days" and out["specialist"] == "cardiologist"
+    assert {t["code"] for t in out["tests"]} == {"ecg", "stress_test", "lipids"}
+    assert out["raised"]["urgency"] and set(out["raised"]["tests"]) == {"ecg", "stress_test", "lipids"}
+
+
+def test_findings_of_the_model():
+    child = merge(plan("routine", "pediatrician"), need(True, {"verdict": "signs", "child": {"verdict": "signs"}}, [], []), child=True)
+    assert (child["urgency"], child["specialist"]) == ("weeks", "pediatric_cardiologist")
+    assert {t["code"] for t in child["tests"]} == {"echo", "ecg"}
+    pump = need(False, {"verdict": "signs", "adult": {"pumping_function": "signs", "rhythm": "irregular"}}, [], [])
+    adult = merge(plan(), pump, child=False)
+    assert adult["urgency"] == "days" and {"echo", "ecg", "nt_probnp", "holter"} <= {t["code"] for t in adult["tests"]}
+
+
+def test_claude_may_ask_for_more_and_sooner():
+    n = need(False, None, ["fatigue"], [])
+    out = merge(plan("days", "cardiologist", ["echo", "ecg", "echo"]), n, child=False)
+    assert out["urgency"] == "days" and out["specialist"] == "cardiologist"
+    assert [t["code"] for t in out["tests"]] == ["echo", "ecg", "blood_count", "thyroid"]      # its own first, duplicates dropped
+    assert out["tests"][0]["why"] == "x" and out["tests"][2]["why"]
+
+
+def test_the_right_door_for_the_age():
+    assert merge(plan("weeks", "cardiologist"), need(True, None, [], []), child=True)["specialist"] == "pediatric_cardiologist"
+    assert merge(plan("weeks", "pediatrician"), need(False, None, [], []), child=False)["specialist"] == "therapist"
+
+
+def test_urgent_complaint_means_emergency_only():
+    out = merge(plan("weeks", "cardiologist", ["ecg"]), need(False, None, ["fainting", "palpitations"], []), child=False)
+    assert out == {**out, "urgency": "now", "specialist": "emergency", "tests": []}
+
+
+def test_risk_factors_alone_make_a_routine_check():
+    out = merge(plan(), need(False, None, [], ["smoking", "diabetes"]), child=False)
+    assert out["urgency"] == "routine" and {t["code"] for t in out["tests"]} == {"ecg", "lipids", "glucose"}
+    early = merge(plan(), need(False, None, [], ["family_sudden_death"]), child=False)
+    assert early["urgency"] == "weeks" and early["specialist"] == "cardiologist"

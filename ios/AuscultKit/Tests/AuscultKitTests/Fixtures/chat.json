@@ -1,0 +1,198 @@
+{
+ "id": "1add9584bb8b491999865b79f49d4a97",
+ "title": "Хочу проверить Алию",
+ "person": "Алия",
+ "verdict": "signs",
+ "pending": null,
+ "created_at": "2026-12-07T06:40:27.198555+00:00",
+ "updated_at": "2026-12-07T06:40:29.157961+00:00",
+ "messages": [
+  {
+   "id": 1,
+   "role": "assistant",
+   "kind": "text",
+   "text": "Здравствуйте! Я Auscult, ИИ-помощник по здоровью сердца. Расспрошу о самочувствии, наши модели прослушают запись стетоскопа, а я сведу всё вместе и подскажу, к какому врачу и с какими обследованиями идти. Это не диагноз, а первый шаг.\n\nКого будем проверять?",
+   "data": null,
+   "created_at": "2026-12-07T06:40:27.213900+00:00"
+  },
+  {
+   "id": 2,
+   "role": "user",
+   "kind": "text",
+   "text": "Хочу проверить Алию",
+   "data": null,
+   "created_at": "2026-12-07T06:40:27.272260+00:00"
+  },
+  {
+   "id": 3,
+   "role": "assistant",
+   "kind": "text",
+   "text": "Алии 6 лет, поэтому послушает детская модель. Замечали что-то из этого?",
+   "data": null,
+   "created_at": "2026-12-07T06:40:27.312020+00:00"
+  },
+  {
+   "id": 4,
+   "role": "assistant",
+   "kind": "choices",
+   "text": null,
+   "data": {
+    "options": [
+     "Быстро устаёт",
+     "Ничего из этого"
+    ],
+    "multiple": true
+   },
+   "created_at": "2026-12-07T06:40:27.312020+00:00"
+  },
+  {
+   "id": 5,
+   "role": "user",
+   "kind": "text",
+   "text": "Быстро устаёт",
+   "data": null,
+   "created_at": "2026-12-07T06:40:27.358615+00:00"
+  },
+  {
+   "id": 6,
+   "role": "assistant",
+   "kind": "record_request",
+   "text": null,
+   "data": {
+    "person_id": "95ca432bbf674ee8a97f61ca36237bb0",
+    "person": "Алия",
+    "age": "6 лет",
+    "branch": "child",
+    "model": "детская",
+    "reliability": "normal",
+    "sites": [
+     "AV",
+     "PV",
+     "TV",
+     "MV"
+    ],
+    "max_files": 4,
+    "seconds": {
+     "min": 5,
+     "best": 20,
+     "max": 120
+    }
+   },
+   "created_at": "2026-12-07T06:40:27.465979+00:00"
+  },
+  {
+   "id": 7,
+   "role": "assistant",
+   "kind": "text",
+   "text": "Прикрепите записи.",
+   "data": null,
+   "created_at": "2026-12-07T06:40:27.465979+00:00"
+  },
+  {
+   "id": 8,
+   "role": "user",
+   "kind": "recordings",
+   "text": "Отправлены записи: лёгочная, митральная",
+   "data": {
+    "files": [
+     {
+      "site": "PV",
+      "duration_s": 20.0,
+      "quality": [
+       "ok"
+      ],
+      "used": true
+     },
+     {
+      "site": "MV",
+      "duration_s": 20.0,
+      "quality": [
+       "ok"
+      ],
+      "used": true
+     }
+    ]
+   },
+   "created_at": "2026-12-07T06:40:29.068467+00:00"
+  },
+  {
+   "id": 9,
+   "role": "assistant",
+   "kind": "analysis",
+   "text": null,
+   "data": {
+    "result_id": "2b86f0b4907e425a935b6e0492148e87",
+    "person": "Алия",
+    "person_id": "95ca432bbf674ee8a97f61ca36237bb0",
+    "created_at": "2026-12-07T06:40:29.058271+00:00",
+    "verdict": "signs",
+    "model": "детская",
+    "reliability": "normal",
+    "urgent_symptoms": [],
+    "recordings": [
+     {
+      "site": "PV",
+      "used": true,
+      "quality": [
+       "ok"
+      ]
+     },
+     {
+      "site": "MV",
+      "used": true,
+      "quality": [
+       "ok"
+      ]
+     }
+    ],
+    "child": {
+     "verdict": "signs",
+     "murmur_heard": false,
+     "resembles": "ASD",
+     "score": 0.519,
+     "threshold": 0.45,
+     "defect_probability": 0.343
+    },
+    "branch": "child",
+    "age_years": 6.8,
+    "symptoms": [
+     "fatigue"
+    ]
+   },
+   "created_at": "2026-12-07T06:40:29.072072+00:00"
+  },
+  {
+   "id": 10,
+   "role": "assistant",
+   "kind": "text",
+   "text": "Модель услышала шум, который стоит показать детскому кардиологу.",
+   "data": null,
+   "created_at": "2026-12-07T06:40:29.157961+00:00"
+  },
+  {
+   "id": 11,
+   "role": "assistant",
+   "kind": "plan",
+   "text": null,
+   "data": {
+    "person": "Алия",
+    "person_id": "95ca432bbf674ee8a97f61ca36237bb0",
+    "result_id": "2b86f0b4907e425a935b6e0492148e87",
+    "urgency": "weeks",
+    "specialist": "pediatric_cardiologist",
+    "tests": [
+     {
+      "code": "echo",
+      "why": "увидеть строение сердца и клапаны"
+     },
+     {
+      "code": "ecg",
+      "why": "проверить ритм и проводимость"
+     }
+    ],
+    "summary": "Шум и быстрая утомляемость вместе стоит показать детскому кардиологу."
+   },
+   "created_at": "2026-12-07T06:40:29.157961+00:00"
+  }
+ ]
+}

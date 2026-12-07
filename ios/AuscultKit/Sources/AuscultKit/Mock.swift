@@ -1,0 +1,321 @@
+import Foundation
+
+/// The server in memory: the same answers as server/heartapi, with a scripted assistant and the family of the mockup
+/// (Айгерим, 34, her daughter Алия, 6, her mother). For SwiftUI previews, UI tests and screenshots in CI; never in a real session.
+public actor MockServer: Transport {
+    private var user: User
+    private var people: [Person]
+    private var chats: [String: ChatDetail] = [:]
+    private var results: [String: ResultDetail] = [:]
+    private var explanations: [String: [Message]] = [:]     // assistant words waiting for POST .../explain
+    private var polls = 0
+    private var nextMessage = 1000
+    private var nextId = 1
+    private let now: Date
+    private var unseeded: Bool
+
+    public init(seeded: Bool = true, now: Date = Date()) {
+        self.now = now
+        let year = Calendar.russian.component(.year, from: now)
+        user = User(id: "u1", phone: "+77011232145", name: "Айгерим", isDemo: false, keepAudio: false, createdAt: now)
+        people = [
+            Self.person("p-self", "Айгерим", "self", year - 34, 5, now: now),
+            Self.person("p-alia", "Алия", "child", year - 6, 3, now: now),
+            Self.person("p-mama", "Мама", "other", year - 61, 8, now: now),
+        ]
+        unseeded = seeded                       // filled on the first request: an actor's init cannot call its methods
+    }
+
+    // ---------- transport
+
+    public func send(_ r: HTTPRequest) async throws -> HTTPResponse {
+        if unseeded { unseeded = false; seed() }
+        let parts = r.path.split(separator: "?").first.map(String.init) ?? r.path
+        let p = parts.split(separator: "/").map(String.init)      // ["v1", "chats", id, "messages"]
+        let body = r.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        switch (r.method, p.count > 1 ? p[1] : "", p.count) {
+        case ("GET", "auth", 3) where p[2] == "options":
+            return ok(LoginOptions(whatsapp: true, demo: true))
+        case ("POST", "auth", 3) where p[2] == "whatsapp":
+            polls = 0
+            let text = "Код входа в Auscult: 482913"
+            return ok(LoginStarted(id: "login1", secret: "s", code: "482913", number: "77000000001", text: text,
+                                   link: "https://wa.me/77000000001?text=Код%20входа", expiresIn: 120))
+        case ("GET", "auth", 4):
+            polls += 1
+            if polls < 3 { return ok(LoginPolled(status: "pending", expiresIn: 100, token: nil, user: nil)) }
+            return ok(LoginPolled(status: "verified", expiresIn: 0, token: "mock-token", user: user))
+        case ("POST", "auth", 3) where p[2] == "demo":
+            return ok(LoginPolled(status: "verified", expiresIn: 0, token: "mock-token", user: user))
+        case ("POST", "auth", 3):
+            return empty()
+        case ("GET", "me", 2):
+            return ok(Me(user: user, people: people))
+        case ("PATCH", "me", 2):
+            if let k = body["keep_audio"] as? Bool { user.keepAudio = k }
+            if let n = body["name"] as? String { user.name = n }
+            if let c = body["consent"] as? String { user.consent = c }
+            return ok(["user": user])
+        case ("DELETE", "me", 2):
+            return empty()
+        case ("GET", "people", 2):
+            return ok(people)
+        case ("POST", "people", 2), ("PATCH", "people", 3):
+            let id = p.count == 3 ? p[2] : "p\(nextId)"
+            nextId += 1
+            let person = Self.person(id, body["name"] as? String ?? "?", body["relation"] as? String ?? "child", body["birth_year"] as? Int ?? 2020,
+                                     body["birth_month"] as? Int, now: now)
+            if let i = people.firstIndex(where: { $0.id == id }) { people[i] = person } else { people.append(person) }
+            return ok(person, status: p.count == 3 ? 200 : 201)
+        case ("DELETE", "people", 3):
+            people.removeAll { $0.id == p[2] }
+            return empty()
+        case ("GET", "chats", 2):
+            return ok(chats.values.sorted { $0.updatedAt > $1.updatedAt }.map(Self.summary))
+        case ("POST", "chats", 2):
+            let c = newChat(at: now)
+            return ok(c, status: 201)
+        case ("GET", "chats", 3):
+            guard let c = chats[p[2]] else { return problem(404, "not_found", "Такого чата нет.") }
+            return ok(c)
+        case ("DELETE", "chats", 3):
+            chats[p[2]] = nil
+            return empty()
+        case ("POST", "chats", 4) where p[3] == "messages":
+            return ok(NewMessages(messages: say(body["text"] as? String ?? "", in: p[2])))
+        case ("POST", "chats", 4) where p[3] == "check":
+            let person = people.first { $0.id == body["person_id"] as? String } ?? people[1]
+            return ok(NewMessages(messages: [msg(p[2], "user", .text, "Хочу проверить: \(person.name).")] + request(person, in: p[2])))
+        case ("POST", "chats", 4) where p[3] == "recordings":
+            let form = r.body.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let files = form.components(separatedBy: "filename=").count - 1
+            let sites = form.components(separatedBy: "name=\"sites\"\r\n\r\n").dropFirst().first?.components(separatedBy: "\r\n").first ?? ""
+            let all = analyse(chat: p[2], sites: sites.split(separator: ",").compactMap { Site(rawValue: String($0)) }, files: max(files, 1))
+            guard r.path.contains("explain=later") else { return ok(NewMessages(messages: all)) }
+            explanations[p[2]] = Array(all.dropFirst(2))          // the verdict now, the assistant's words on /explain
+            return ok(NewMessages(messages: Array(all.prefix(2))))
+        case ("POST", "chats", 4) where p[3] == "explain":
+            defer { explanations[p[2]] = nil }
+            return ok(NewMessages(messages: explanations[p[2]] ?? []))
+        case ("GET", "results", 2):
+            return ok(results.values.map(\.card).sorted { $0.createdAt > $1.createdAt })
+        case ("GET", "results", 3):
+            guard let d = results[p[2]] else { return problem(404, "not_found", "Такого результата нет.") }
+            return ok(d)
+        case ("GET", "results", 5):
+            return HTTPResponse(status: 200, body: WAV.make(seconds: 6))
+        default:
+            return problem(404, "not_found", "Нет такого адреса.")
+        }
+    }
+
+    // ---------- the scripted assistant
+
+    private func say(_ text: String, in chatId: String) -> [Message] {
+        let t = text.lowercased()
+        var out = [msg(chatId, "user", .text, text)]
+        let mine = chats[chatId]?.messages.filter(\.isMine).count ?? 0
+        if ["груд", "губ", "обморок", "одышка в покое"].contains(where: t.contains) {
+            out.append(msg(chatId, "assistant", .urgent, nil, data: Urgent(reasons: t.contains("груд") ? ["chest_pain"] : ["blue_lips"])))
+            out.append(msg(chatId, "assistant", .text, "Пожалуйста, позвоните сейчас. Пока ждёте: сядьте, не ходите, откройте входную дверь и держите телефон рядом.\n\nПроверку сделаем потом, когда врачи вас осмотрят."))
+        } else if t.contains("курс") || t.contains("погод") {
+            out.append(msg(chatId, "assistant", .text, "С этим я не помогу: я помощник только по здоровью сердца. Могу проверить сердце по записи стетоскопа или разобрать жалобы. Продолжим?"))
+        } else if mine == 0 {
+            out.append(msg(chatId, "assistant", .text, "Приятно познакомиться! Для кого проверка?"))
+            out.append(msg(chatId, "assistant", .choices, nil, data: Choices(options: people.map(\.name) + ["Добавить"], multiple: false)))
+        } else if mine == 1 {
+            let person = people.first { t.contains($0.name.lowercased()) } ?? people[1]
+            setPerson(person, chatId)
+            let model = person.branch == .child ? "детская модель" : "взрослая модель"
+            out.append(msg(chatId, "assistant", .text, "\(person.name): \(person.age), поэтому запись послушает **\(model)**. Замечали ли вы что-то из этого?"))
+            let options = person.branch == .child
+                ? ["Быстро устаёт", "Одышка при игре", "Плохо набирает вес", "Синеют губы", "Обмороки", "Ничего из этого"]
+                : ["Перебои в сердце", "Одышка при нагрузке", "Отёки ног", "Боль в груди", "Ничего из этого"]
+            out.append(msg(chatId, "assistant", .choices, nil, data: Choices(options: options, multiple: true)))
+        } else if chats[chatId]?.pending == nil, let person = people.first(where: { $0.id == chats[chatId]?.messages.compactMap(\.recordRequest).last?.personId }) ?? people.dropFirst().first {
+            out += request(person, in: chatId, lead: t.contains("ничего") ? "Хорошо, срочных признаков нет." : "Понятно, отмечу это.")
+        } else {
+            out.append(msg(chatId, "assistant", .text, "Шумы у детей встречаются часто, и большинство из них безобидны. Точно разобраться поможет только УЗИ сердца, поэтому лучше не откладывать визит к кардиологу. Если появятся синие губы, обмороки или сильная одышка, звоните 103."))
+        }
+        append(out, to: chatId)
+        return out
+    }
+
+    private func request(_ person: Person, in chatId: String, lead: String = "") -> [Message] {
+        setPerson(person, chatId)
+        chats[chatId]?.pending = Pending(personId: person.id, symptoms: [])
+        let card = RecordRequest(personId: person.id, person: person.name, age: person.age, branch: person.branch, model: person.model,
+                                 reliability: person.reliability, sites: Site.allCases, maxFiles: 4, seconds: .init(min: 5, best: 20, max: 120))
+        let out = [msg(chatId, "assistant", .text, (lead.isEmpty ? "" : lead + " ") + "Теперь прикрепите записи стетоскопа. Лучше все 4 точки, но хватит и одной."),
+                   msg(chatId, "assistant", .recordRequest, nil, data: card)]
+        return out
+    }
+
+    private func analyse(chat chatId: String, sites: [Site], files: Int) -> [Message] {
+        guard let pending = chats[chatId]?.pending, let person = people.first(where: { $0.id == pending.personId }) else { return [] }
+        let detail = Self.result(id: "r\(nextId)", person: person, sites: sites.isEmpty ? Array(Site.allCases.prefix(files)) : sites,
+                                 signs: person.branch == .child, at: Date(), chatId: chatId)
+        let plan = detail.plan!
+        nextId += 1
+        results[detail.card.resultId] = detail
+        chats[chatId]?.pending = nil
+        chats[chatId]?.verdict = detail.card.verdict
+        let names = detail.analysis.recordings.compactMap(\.site).map { Texts.siteName($0).lowercased() }.joined(separator: ", ")
+        let out = [msg(chatId, "user", .recordings, "Отправлены записи: \(names)",
+                       data: SentRecordings(files: detail.analysis.recordings.map { .init(site: $0.site, durationS: $0.durationS, quality: $0.quality, used: $0.used) })),
+                   msg(chatId, "assistant", .analysis, nil, data: detail.card),
+                   msg(chatId, "assistant", .text, Self.explanation(detail.card)),
+                   msg(chatId, "assistant", .plan, nil, data: plan)]
+        append(out, to: chatId)
+        return out
+    }
+
+    static func explanation(_ c: ResultCard) -> String {
+        if c.branch == .child && c.verdict == .signs {
+            return "Айгерим, модель услышала в записях \(c.person == "Алия" ? "Алии" : c.person) **шум**. Вместе с тем, что Алия быстро устаёт, это стоит показать детскому кардиологу.\n\nЭто **не диагноз**. Шумы бывают у многих детей, и чаще всего они безобидны. Разобраться точно поможет УЗИ сердца. Если появится одышка в покое или посинеют губы, звоните 103."
+        }
+        return "Хорошие новости: ритм ровный, пульс спокойный, признаков ослабления сердца по звуку нет.\n\nЕсли появятся перебои, одышка или отёки, сделайте новую проверку: звук показывает не всё."
+    }
+
+    // ---------- helpers
+
+    private func newChat(at date: Date) -> ChatDetail {
+        let id = "c\(nextId)"
+        nextId += 1
+        let greeting = Message(id: next(), role: "assistant", kind: .text, text: Self.greeting, data: nil, createdAt: date)
+        let c = ChatDetail(id: id, title: "Новая проверка", person: nil, verdict: nil, pending: nil, createdAt: date, updatedAt: date, messages: [greeting])
+        chats[id] = c
+        return c
+    }
+
+    public static let greeting = "Здравствуйте! Я **ИИ-помощник Auscult**. Помогаю проверить сердце по записи электронного стетоскопа.\n\nСам звук я не слушаю: его анализируют две медицинские модели, **детская** (от 3 месяцев до 17 лет) и **взрослая**. Я собираю нужное, отправляю запись и объясняю результат простыми словами.\n\nКого будем проверять?"
+
+    private func setPerson(_ person: Person, _ chatId: String) {
+        chats[chatId]?.person = person.name
+        if chats[chatId]?.title == "Новая проверка" { chats[chatId]?.title = "\(person.name), сердце" }
+    }
+
+    private func append(_ m: [Message], to chatId: String) {
+        let fresh = m.filter { msg in !(chats[chatId]?.messages.contains { $0.id == msg.id } ?? false) }
+        chats[chatId]?.messages.append(contentsOf: fresh)
+        chats[chatId]?.updatedAt = Date()
+    }
+
+    private func next() -> Int {
+        nextMessage += 1
+        return nextMessage
+    }
+
+    private func msg<T: Encodable>(_ chat: String, _ role: String, _ kind: Message.Kind, _ text: String?, data: T) -> Message {
+        let value = (try? JSONCoding.encoder.encode(data)).flatMap { try? JSONCoding.decoder.decode(JSONValue.self, from: $0) }
+        return Message(id: next(), role: role, kind: kind, text: text, data: value, createdAt: Date())
+    }
+
+    private func msg(_ chat: String, _ role: String, _ kind: Message.Kind, _ text: String?) -> Message {
+        Message(id: next(), role: role, kind: kind, text: text, data: nil, createdAt: Date())
+    }
+
+    private func ok<T: Encodable>(_ value: T, status: Int = 200) -> HTTPResponse {
+        HTTPResponse(status: status, body: (try? JSONCoding.encoder.encode(value)) ?? Data())
+    }
+
+    private func empty() -> HTTPResponse { HTTPResponse(status: 204, body: Data()) }
+
+    private func problem(_ status: Int, _ code: String, _ message: String) -> HTTPResponse {
+        HTTPResponse(status: status, body: Data("{\"error\":{\"code\":\"\(code)\",\"message\":\"\(message)\"}}".utf8))
+    }
+
+    static func summary(_ c: ChatDetail) -> ChatSummary {
+        ChatSummary(id: c.id, title: c.title, person: c.person, verdict: c.verdict, pending: c.pending, createdAt: c.createdAt, updatedAt: c.updatedAt)
+    }
+
+    static func person(_ id: String, _ name: String, _ relation: String, _ year: Int, _ month: Int?, now: Date) -> Person {
+        let cal = Calendar.russian
+        let months = (cal.component(.year, from: now) - year) * 12 + cal.component(.month, from: now) - (month ?? 7)
+        let years = months / 12
+        let branch: Branch? = months < 3 ? nil : years < 18 ? .child : .adult
+        let age = months < 24 ? "\(months) \(Texts.plural(months, "месяц", "месяца", "месяцев"))" : "\(years) \(Texts.plural(years, "год", "года", "лет"))"
+        let limited = (branch == .adult && years < 40) || (branch == .child && years >= 15)
+        return Person(id: id, name: name, relation: relation, birthYear: year, birthMonth: month, ageMonths: months, age: age, branch: branch,
+                      model: branch == .child ? "детская" : branch == .adult ? "взрослая" : "нет", reliability: limited ? "limited" : "normal", note: nil)
+    }
+
+    static func envelope(seed: Int, murmur: Bool) -> [Double] {
+        (0..<400).map { i in
+            let phase = Double(i % 57) / 57
+            var v = 0.06 + 0.04 * Double((i * 7919 + seed * 31) % 13) / 13
+            if phase < 0.06 { v = 0.95 } else if phase > 0.36 && phase < 0.42 { v = 0.68 } else if murmur && phase > 0.08 && phase < 0.33 { v = 0.35 }
+            return v
+        }
+    }
+
+    static func result(id: String, person: Person, sites: [Site], signs: Bool, at: Date, chatId: String?) -> ResultDetail {
+        let child = person.branch == .child
+        let recs = sites.enumerated().map { i, s in
+            Analysis.Recording(site: s, durationS: [22, 18, 25, 20][i % 4], sampleRate: 4000, quality: ["ok"], used: true,
+                               attention: (0..<100).map { j in signs && j % 15 > 2 && j % 15 < 10 ? 0.8 : 0.1 })
+        }
+        let years = Double(person.ageMonths) / 12
+        let analysis = Analysis(
+            id: id, createdAt: at, models: child ? ["children": "children/children_studentx5"] : ["adult_rhythm": "adults/rhythm", "adult_pump": "adults/adults_student"],
+            branch: child ? .child : .adult, ageYears: (years * 10).rounded() / 10, reliability: person.reliability ?? "normal", urgent: false,
+            urgentReasons: [], symptoms: child ? ["fatigue"] : [], recordings: recs,
+            child: child ? .init(verdict: signs ? "signs" : "no_signs", score: signs ? 0.91 : 0.12, threshold: 0.45, murmurProbability: signs ? 0.92 : 0.08,
+                                 unreadableProbability: 0.03, defect: signs ? .init(code: "VSD", probability: 0.78) : nil) : nil,
+            adult: child ? nil : .init(rhythm: .init(verdict: "regular", probability: 0.04), pulse: .init(bpm: 72, flag: nil),
+                                       pump: .init(verdict: "no_signs", score: 0.12, efEstimate: 0.6)),
+            seconds: 5.8)
+        let verdict: Verdict = signs ? .signs : .noSigns
+        let card = ResultCard(
+            resultId: id, person: person.name, personId: person.id, createdAt: at, verdict: verdict, model: child ? "детская" : "взрослая",
+            reliability: analysis.reliability, urgentSymptoms: [], symptoms: analysis.symptoms,
+            recordings: recs.map { .init(site: $0.site, used: $0.used, quality: $0.quality) },
+            child: child ? .init(verdict: verdict.rawValue, murmurHeard: signs, resembles: signs ? "VSD" : nil, score: analysis.child?.score,
+                                 threshold: 0.45, defectProbability: signs ? 0.78 : nil) : nil,
+            adult: child ? nil : .init(pumpingFunction: "no_signs", rhythm: "regular", pulseBpm: 72, pulseFlag: nil),
+            branch: analysis.branch, ageYears: analysis.ageYears)
+        let plan = child && signs
+            ? Plan(person: person.name, personId: person.id, resultId: id, urgency: "weeks", specialist: "pediatric_cardiologist",
+                   tests: [.init(code: "echo", why: "увидеть перегородки и клапаны: только так подтверждают или снимают порок"),
+                           .init(code: "ecg", why: "проверить ритм и нагрузку на отделы сердца")],
+                   summary: "Шум в записях и быстрая утомляемость вместе стоит показать детскому кардиологу.")
+            : Plan(person: person.name, personId: person.id, resultId: id, urgency: "routine", specialist: child ? "pediatrician" : "therapist",
+                   tests: child ? [] : [.init(code: "ecg", why: "раз в год после 40 лет, даже без жалоб")],
+                   summary: "По звуку и жалобам поводов для срочного визита нет.")
+        let told = Anamnesis(symptoms: analysis.symptoms ?? [], riskFactors: child ? ["prematurity"] : [],
+                             summary: child ? "Быстро устаёт на прогулках последние два месяца. Родилась на 35-й неделе." : "Жалоб нет.")
+        return ResultDetail(card: card, analysis: analysis, envelopes: recs.indices.map { envelope(seed: $0, murmur: signs) }, audio: false, chatId: chatId,
+                            anamnesis: told, plan: plan)
+    }
+
+    /// The history of the mockup's menu: today two checks, yesterday an unclear one, in November two more.
+    private func seed() {
+        let cal = Calendar.russian
+        let today = now
+        func at(_ daysAgo: Int, _ h: Int, _ m: Int) -> Date {
+            let d = cal.date(byAdding: .day, value: -daysAgo, to: today)!
+            return cal.date(bySettingHour: h, minute: m, second: 0, of: d) ?? d
+        }
+        func chat(_ id: String, _ title: String, _ person: Person, _ verdict: Verdict?, _ date: Date, result: ResultDetail?, extra: [Message] = []) {
+            var msgs: [Message] = [Message(id: next(), role: "assistant", kind: .text, text: Self.greeting, data: nil, createdAt: date)]
+            if let r = result {
+                results[r.card.resultId] = r
+                msgs.append(msg(id, "user", .recordings, "Отправлены записи: \(r.analysis.recordings.count)",
+                                  data: SentRecordings(files: r.analysis.recordings.map { .init(site: $0.site, durationS: $0.durationS, quality: $0.quality, used: true) })))
+                msgs.append(msg(id, "assistant", .analysis, nil, data: r.card))
+                msgs.append(msg(id, "assistant", .text, Self.explanation(r.card)))
+                if let plan = r.plan { msgs.append(msg(id, "assistant", .plan, nil, data: plan)) }
+            }
+            msgs += extra
+            chats[id] = ChatDetail(id: id, title: title, person: person.name, verdict: verdict, pending: nil, createdAt: date, updatedAt: date, messages: msgs)
+        }
+        let alia = people[1], me = people[0], mama = people[2]
+        chat("h1", "Алия, сердце", alia, .signs, at(0, 14, 32), result: Self.result(id: "res-alia", person: alia, sites: [.PV, .MV], signs: true, at: at(0, 14, 32), chatId: "h1"))
+        chat("h2", "Я, ритм и пульс", me, .noSigns, at(0, 14, 40), result: Self.result(id: "res-me", person: me, sites: Site.allCases, signs: false, at: at(0, 14, 40), chatId: "h2"))
+        chat("h3", "Алия, первая попытка", alia, .unclear, at(1, 21, 5), result: nil)
+        chat("h4", "Мама, ритм", mama, .noSigns, at(16, 18, 0), result: Self.result(id: "res-mama", person: mama, sites: [.MV], signs: false, at: at(16, 18, 0), chatId: "h4"))
+        chat("h5", "Я, боль в груди", me, .urgent, at(32, 9, 12), result: nil,
+             extra: [msg("h5", "user", .text, "Давит в груди уже минут 30, отдаёт в руку. Проверь сердце"),
+                     msg("h5", "assistant", .urgent, nil, data: Urgent(reasons: ["chest_pain"]))])
+    }
+}

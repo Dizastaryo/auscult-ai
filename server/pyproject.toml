@@ -1,0 +1,21 @@
+[project]
+name = "heartapi"
+version = "1.0.0"
+description = "Auscult server: heart sound models, WhatsApp login, chat with Claude, admin API"
+requires-python = ">=3.10"
+dependencies = ["cardio", "fastapi>=0.115", "uvicorn[standard]>=0.30", "python-multipart>=0.0.9", "httpx>=0.27", "sqlalchemy>=2.0",
+                "anthropic>=2.17"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+postgres = ["psycopg[binary]>=3.2"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["heartapi"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

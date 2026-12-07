@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auscult — макет приложения</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,500&family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page-bg"></div>
+<header class="top">
+  <div>
+    <h1>Auscult. <i>Макет приложения</i></h1>
+    <p>Вход через WhatsApp, затем сразу чат с ИИ-помощником. Он собирает нужное, отправляет запись нашим моделям (детской или взрослой по возрасту) и по-человечески объясняет результат. Слева меню: история, профиль, выход.</p>
+  </div>
+  <nav class="modes"><button data-mode="gallery">Все экраны</button><button data-mode="proto">Прототип</button></nav>
+</header>
+<div class="legend">
+  <span><i style="background:#2E7A5F"></i>признаков нет</span>
+  <span><i style="background:#5A6E86"></i>неясно / повторить</span>
+  <span><i style="background:#C4581B"></i>есть признаки → к кардиологу</span>
+  <span><i style="background:#D2232A"></i>срочно → 103 (только здесь красный)</span>
+  <span><i style="background:#8E1B3F"></i>фирменный цвет</span>
+</div>
+<main id="gallery"></main>
+<main id="proto" class="proto hidden">
+  <aside class="nav" id="nav"></aside>
+  <div class="stage" id="stage"></div>
+  <aside class="side" id="side"></aside>
+</main>
+<script src="screens.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

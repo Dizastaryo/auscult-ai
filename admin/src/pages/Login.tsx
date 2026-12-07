@@ -1,0 +1,55 @@
+import { useState, type FormEvent } from 'react'
+import { api, session, type ApiError } from '../api'
+import { Logo } from '../parts/ui'
+
+export default function Login({ onIn }: { onIn: (email: string) => void }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await api<{ token: string; email: string }>('/login', { method: 'POST', json: { email, password } })
+      session.set(r.token)
+      onIn(r.email)
+    } catch (err) {
+      setError((err as ApiError).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="login">
+      <div className="login-art" aria-hidden="true">
+        <svg viewBox="0 0 600 160" preserveAspectRatio="none">
+          <path d="M0 90 H170 l18 -40 26 86 22 -66 14 20 H330 l18 -40 26 86 22 -66 14 20 H600" />
+        </svg>
+      </div>
+      <form className="login-card" onSubmit={submit}>
+        <div className="login-brand">
+          <Logo size={44} />
+          <div>
+            <h1>Auscult</h1>
+            <p>Панель управления сервисом</p>
+          </div>
+        </div>
+        <label className="field">
+          <span>Почта</span>
+          <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+        </label>
+        <label className="field">
+          <span>Пароль</span>
+          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {error && <div className="error-line">{error}</div>}
+        <button className="btn brand wide" disabled={busy}>{busy ? 'Проверяем…' : 'Войти'}</button>
+        <p className="login-note">Администратор задаётся на сервере: ADMIN_EMAIL и ADMIN_PASSWORD.</p>
+      </form>
+    </div>
+  )
+}

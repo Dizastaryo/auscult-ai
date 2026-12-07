@@ -1,0 +1,29 @@
+# Auscult: server (API + admin panel) and the WhatsApp bridge.
+#   cp .env.example .env   # fill in the secrets
+#   docker compose up -d --build
+# Then open http://<host>:8000/admin, sign in, and link the service number on the WhatsApp page.
+services:
+  server:
+    build: { context: ., dockerfile: deploy/server.Dockerfile }
+    env_file: .env
+    environment:
+      BRIDGE_URL: http://bridge:8090
+    volumes:
+      - ./models:/models:ro          # children/<run>, adults/rhythm, adults/pump/<run>
+      - data:/data                   # SQLite database and kept recordings
+    ports:
+      - "8000:8000"                  # put HTTPS (Caddy, nginx, Cloudflare Tunnel) in front of it
+    restart: unless-stopped
+
+  bridge:
+    build: ./bridge
+    environment:
+      SERVER_URL: http://server:8000
+      BRIDGE_SECRET: ${BRIDGE_SECRET}
+    volumes:
+      - wa-auth:/auth                # the linked device's keys: keep it, or the number has to be linked again
+    restart: unless-stopped          # not published: only the server talks to it
+
+volumes:
+  data:
+  wa-auth:

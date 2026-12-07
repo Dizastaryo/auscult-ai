@@ -1,0 +1,470 @@
+"""The app's server end to end: WhatsApp login, family, chat with a scripted Claude, recordings, results, admin panel API.
+Claude and the WhatsApp bridge are replaced by fakes; the models are the small real networks of test_api."""
+import copy
+import json
+from datetime import date, timedelta
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from heartapi import assistant as assistant_mod
+from fastapi.responses import JSONResponse
+
+from heartapi.analysis import Refusal
+from heartapi.app import create_app
+from heartapi.db import LoginRequest, now
+from heartapi.settings import Settings
+from test_api import heart, models, wav  # noqa: F401  (models is a fixture)
+
+SECRET = "bridge-secret"
+ADMIN = ("admin@example.org", "correct horse battery")
+
+
+class FakeClaude:
+    """Answers from a script; every request is kept, so the tests can check what Claude would have seen."""
+
+    def __init__(self):
+        self.script: list = []
+        self.requests: list[dict] = []
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+
+    async def create(self, **kw):
+        self.requests.append(copy.deepcopy(kw))
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+
+def text(t: str, think: bool = True):
+    blocks = ([{"type": "thinking", "thinking": "", "signature": "sig"}] if think else []) + [{"type": "text", "text": t}]
+    return SimpleNamespace(stop_reason="end_turn", content=blocks)
+
+
+def call(name: str, args: dict, say: str = "", n: int = 0):
+    blocks = [{"type": "thinking", "thinking": "", "signature": "sig"}]
+    if say:
+        blocks.append({"type": "text", "text": say})
+    blocks.append({"type": "tool_use", "id": f"toolu_{name}_{n}", "name": name, "input": args})
+    return SimpleNamespace(stop_reason="tool_use", content=blocks)
+
+
+class FakeBridge:
+    def __init__(self):
+        self.state = {"state": "connected", "qr": None, "phone": "+77000000001"}
+        self.commands = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-bridge-secret"] == SECRET
+        if request.method == "GET" and request.url.path == "/status":
+            return httpx.Response(200, json=self.state)
+        self.commands.append(request.url.path)
+        return httpx.Response(200, json={"ok": True})
+
+
+@pytest.fixture()
+def world(models, tmp_path):
+    claude, bridge = FakeClaude(), FakeBridge()
+    cfg = Settings.from_env(models_dir=models, data_dir=tmp_path, database_url=f"sqlite:///{(tmp_path / 'a.db').as_posix()}", api_key=None,
+                            bridge_url="http://bridge", bridge_secret=SECRET, wa_number="77000000001", admin_email=ADMIN[0],
+                            admin_password=ADMIN[1], demo_code="2468")
+    with TestClient(create_app(settings=cfg, claude=claude, bridge_transport=httpx.MockTransport(bridge.handler), panel=tmp_path / "none")) as c:
+        yield SimpleNamespace(c=c, claude=claude, bridge=bridge, tmp=tmp_path)
+
+
+def login(c, phone="+77011234567") -> dict:
+    s = c.post("/v1/auth/whatsapp").json()
+    r = c.post("/internal/whatsapp/incoming", json={"phone": phone, "code": s["code"]}, headers={"x-bridge-secret": SECRET})
+    assert r.json()["result"] == "verified"
+    p = c.get(f"/v1/auth/whatsapp/{s['id']}", headers={"x-login-secret": s["secret"]}).json()
+    return {"Authorization": f"Bearer {p['token']}"}
+
+
+def admin_headers(c) -> dict:
+    return {"Authorization": "Bearer " + c.post("/admin/api/login", json={"email": ADMIN[0], "password": ADMIN[1]}).json()["token"]}
+
+
+def valid_conversation(messages: list[dict]) -> None:
+    """The API's rules for what we send: first a user message, a system message after a user one and before an assistant one,
+    every tool call answered in the next message."""
+    assert messages[0]["role"] == "user"
+    for i, m in enumerate(messages):
+        if m["role"] == "system":
+            assert messages[i - 1]["role"] == "user" and (i + 1 == len(messages) or messages[i + 1]["role"] == "assistant")
+        if m["role"] == "assistant" and isinstance(m["content"], list):
+            ids = [b["id"] for b in m["content"] if b.get("type") == "tool_use"]
+            if ids:
+                answered = [b["tool_use_id"] for b in messages[i + 1]["content"] if b.get("type") == "tool_result"]
+                assert answered == ids
+
+
+# ---------- login
+
+def test_whatsapp_login(world):
+    c = world.c
+    s = c.post("/v1/auth/whatsapp").json()
+    assert len(s["code"]) == 6 and s["number"] == "77000000001" and s["link"].startswith("https://wa.me/77000000001?text=")
+    poll = lambda secret=s["secret"]: c.get(f"/v1/auth/whatsapp/{s['id']}", headers={"x-login-secret": secret})
+    assert poll().json()["status"] == "pending" and poll("wrong").status_code == 404
+    hook = lambda code, phone="+7 701 123 45 67", secret=SECRET: c.post("/internal/whatsapp/incoming", json={"phone": phone, "code": code},
+                                                                       headers={"x-bridge-secret": secret})
+    assert hook(s["code"], secret="nope").status_code == 401
+    assert hook("000000" if s["code"] != "000000" else "111111").json()["result"] == "unknown"
+    assert hook(s["code"]).json() == {"result": "verified", "reply": "Готово, номер подтверждён. Вернитесь в приложение Auscult."}
+    first = poll().json()
+    assert first["status"] == "verified" and first["user"]["phone"] == "+77011234567" and first["token"]
+    assert poll().json() == {"status": "used", "expires_in": 0, "token": None, "user": None}      # handed out exactly once
+    me = c.get("/v1/me", headers={"Authorization": f"Bearer {first['token']}"}).json()
+    assert me["user"]["phone"] == "+77011234567" and me["people"] == []
+    assert c.get("/v1/me").status_code == 401 and c.get("/v1/me", headers={"Authorization": "Bearer x"}).status_code == 401
+
+
+def test_expired_code_and_guessing_limit(world):
+    c = world.c
+    s = c.post("/v1/auth/whatsapp").json()
+    with c.app.state.db.session() as db:
+        db.get(LoginRequest, s["id"]).expires_at = now() - timedelta(seconds=1)
+    hook = lambda code, phone: c.post("/internal/whatsapp/incoming", json={"phone": phone, "code": code}, headers={"x-bridge-secret": SECRET}).json()
+    assert hook(s["code"], "+77019999999")["result"] == "expired"
+    assert c.get(f"/v1/auth/whatsapp/{s['id']}", headers={"x-login-secret": s["secret"]}).json()["status"] == "expired"
+    for i in range(5):
+        assert hook(f"99999{i}", "+77015555555")["result"] == "unknown"
+    fresh = c.post("/v1/auth/whatsapp").json()
+    assert hook(fresh["code"], "+77015555555") == {"result": "limited", "reply": None}     # even the right code: this number guessed
+
+
+def test_login_refused_while_whatsapp_is_down(world):
+    world.bridge.state = {"state": "qr", "qr": "2@abc", "phone": None}
+    c = world.c
+    c.app.state.bridge._cache = None
+    r = c.post("/v1/auth/whatsapp")
+    assert r.status_code == 503 and r.json()["error"]["code"] == "whatsapp_unavailable"
+
+
+def test_demo_login(world):
+    c = world.c
+    assert c.post("/v1/auth/demo", json={"code": "1111"}).status_code == 401
+    r = c.post("/v1/auth/demo", json={"code": "2468"}).json()
+    assert r["user"]["is_demo"] and r["token"]
+    h = admin_headers(c)
+    c.put("/admin/api/settings", json={"demo_login": False}, headers=h)
+    assert c.post("/v1/auth/demo", json={"code": "2468"}).status_code == 404
+
+
+def test_consent_is_recorded_once(world):
+    c = world.c
+    h = login(c)
+    assert c.get("/v1/me", headers=h).json()["user"]["consent"] is None
+    assert c.patch("/v1/me", json={"consent": "2026-12"}, headers=h).json()["user"]["consent"] == "2026-12"
+    c.patch("/v1/me", json={"consent": "2026-12"}, headers=h)
+    audit = c.get("/admin/api/audit", headers=admin_headers(c)).json()
+    rows = audit["items"] if isinstance(audit, dict) else audit
+    assert sum(1 for a in rows if a.get("action") == "consent") == 1
+
+
+def test_login_options(world):
+    c = world.c
+    assert c.get("/v1/auth/options").json() == {"whatsapp": True, "demo": True}
+    world.bridge.state = {"state": "qr", "qr": "x", "phone": None}
+    c.app.state.bridge._cache = None
+    c.put("/admin/api/settings", json={"demo_login": False}, headers=admin_headers(c))
+    assert c.get("/v1/auth/options").json() == {"whatsapp": False, "demo": False}
+
+
+def test_samples_page(tmp_path):
+    from fastapi import FastAPI
+    from heartapi import samples
+    (tmp_path / "a_AV.wav").write_bytes(b"RIFF")
+    (tmp_path / "secret.txt").write_text("no")
+    (tmp_path / "index.json").write_text('{"source": "CirCor", "sets": [{"title": "Ребёнок", "files": ["a_AV.wav", "missing.wav"]}]}',
+                                         encoding="utf-8")
+    app = FastAPI()
+    app.add_exception_handler(Refusal, lambda r, e: JSONResponse(status_code=e.status, content={"error": e.code}))
+    samples.mount(app, tmp_path)
+    c = TestClient(app)
+    page = c.get("/samples").text
+    assert "a_AV.wav" in page and "missing.wav" not in page and "CirCor" in page
+    assert c.get("/samples/a_AV.wav").content == b"RIFF"
+    assert c.get("/samples/secret.txt").status_code == 404
+    assert c.get("/samples/..%2Findex.json").status_code == 404
+    samples.mount(empty := FastAPI(), tmp_path / "none")
+    empty.add_exception_handler(Refusal, lambda r, e: JSONResponse(status_code=e.status, content={}))
+    assert TestClient(empty).get("/samples").status_code == 404
+
+
+# ---------- family
+
+def test_family(world):
+    c = world.c
+    h = login(c)
+    y = date.today().year
+    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}, headers=h).json()
+    assert alia["branch"] == "child" and alia["model"] == "детская" and alia["age"].endswith(("лет", "года", "год"))
+    baby = c.post("/v1/people", json={"name": "Малыш", "relation": "child", "birth_year": y - 1}, headers=h)
+    assert baby.status_code == 422 and baby.json()["error"]["code"] == "bad_birth"       # under three: the month is needed
+    me = c.post("/v1/people", json={"name": "Айгерим", "relation": "self", "birth_year": y - 34}, headers=h).json()
+    assert me["branch"] == "adult" and me["reliability"] == "limited"
+    other = login(c, "+77020000000")
+    assert c.delete(f"/v1/people/{alia['id']}", headers=other).status_code == 404       # someone else's family is invisible
+    assert [p["name"] for p in c.get("/v1/people", headers=h).json()] == ["Алия", "Айгерим"]
+
+
+# ---------- chat with Claude
+
+def test_chat_check_and_result(world):
+    c, claude = world.c, world.claude
+    h = login(c)
+    y = date.today().year
+    chat = c.post("/v1/chats", headers=h).json()
+    assert chat["messages"][0]["kind"] == "text" and "ИИ-помощник" in chat["messages"][0]["text"]
+
+    claude.script = [call("list_people", {}),
+                     call("save_person", {"person_id": None, "name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}),
+                     call("show_choices", {"options": ["Быстро устаёт", "Синеют губы", "Ничего из этого"], "multiple": True},
+                          say="Алии 6 лет, поэтому послушает детская модель. Замечали ли вы что-то из этого?"),
+                     text("")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Хочу проверить дочку Алию, ей 6"}, headers=h).json()["messages"]
+    assert [(m["role"], m["kind"]) for m in r] == [("user", "text"), ("assistant", "person"), ("assistant", "text"), ("assistant", "choices")]
+    assert r[3]["data"] == {"options": ["Быстро устаёт", "Синеют губы", "Ничего из этого"], "multiple": True}
+    first = claude.requests[0]
+    assert first["messages"][1]["role"] == "system" and "Today is" in first["messages"][1]["content"]
+    assert first["model"] == "claude-sonnet-5-5" and first["fallbacks"] == "default" and all(t["strict"] for t in first["tools"])
+    person_id = c.get("/v1/people", headers=h).json()[0]["id"]
+
+    claude.script = [call("report_symptoms", {"symptoms": ["fatigue"], "risk_factors": ["prematurity"],
+                                              "summary": "Быстро устаёт на прогулках последние два месяца. Родилась на 35-й неделе."}),
+                     call("request_recordings", {"person_id": person_id, "symptoms": ["fatigue"]}, say="Отмечу «быстро устаёт»."),
+                     text("Прикрепите записи: лучше все четыре точки.")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Быстро устаёт"}, headers=h).json()["messages"]
+    assert [(m["role"], m["kind"]) for m in r] == [("user", "text"), ("assistant", "text"), ("assistant", "record_request"), ("assistant", "text")]
+    card = r[2]["data"]
+    assert card["person"] == "Алия" and card["branch"] == "child" and card["sites"] == ["AV", "PV", "TV", "MV"]
+
+    weak = {"person_id": None, "urgency": "routine", "specialist": "pediatrician", "tests": [{"code": "ecg", "why": "ритм"}],
+            "summary": "Усталость стоит проверить."}
+    claude.script = [call("give_plan", weak, say="Айгерим, вот что показала проверка Алии."), text("")]
+    files = [("files", (f"r{i}.wav", wav(heart(murmur=i == 0, seed=i)), "audio/wav")) for i in range(2)]
+    r = c.post(f"/v1/chats/{chat['id']}/recordings", data={"sites": "PV,MV"}, files=files, headers=h)
+    assert r.status_code == 200, r.text
+    rows = r.json()["messages"]
+    assert [m["kind"] for m in rows] == ["recordings", "analysis", "text", "plan"]
+    verdict = rows[1]["data"]
+    plan = rows[3]["data"]                    # a child who tires quickly: the safety net raises a weak plan, whatever the sound showed
+    assert plan["urgency"] == "weeks" and plan["specialist"] == "pediatric_cardiologist" and plan["person"] == "Алия"
+    assert [t["code"] for t in plan["tests"]][:2] == ["ecg", "echo"] and plan["tests"][0]["why"] == "ритм"
+    assert plan["result_id"] == verdict["result_id"] and "raised" not in plan
+    answer = json.loads(claude.requests[-1]["messages"][-1]["content"][0]["content"])
+    assert answer["raised_by_safety_rules"] == {"urgency": True, "tests": ["echo"]}
+    assert verdict["branch"] == "child" and verdict["verdict"] in {"no_signs", "unclear", "signs"} and verdict["person"] == "Алия"
+    last = claude.requests[-1]["messages"]
+    told = [m for m in last if m["role"] == "system" and m["content"].startswith("Analysis result")][-1]
+    sent = json.loads(told["content"].split("\n", 1)[1])
+    assert sent["child"]["verdict"] == verdict["child"]["verdict"]
+    assert sent["told"] == {"symptoms": ["fatigue"], "risk_factors": ["prematurity"],
+                            "summary": "Быстро устаёт на прогулках последние два месяца. Родилась на 35-й неделе."}
+
+    # the conversation is only ever appended to: each request starts with the whole previous one
+    for a, b in zip(claude.requests, claude.requests[1:]):
+        assert b["messages"][:len(a["messages"])] == a["messages"]
+    valid_conversation(last)
+
+    detail = c.get(f"/v1/results/{verdict['result_id']}", headers=h).json()
+    assert len(detail["envelopes"]) == 2 and len(detail["envelopes"][0]) == 400 and not detail["audio"]
+    assert detail["analysis"]["recordings"][0]["site"] == "PV"
+    assert detail["plan"]["urgency"] == "weeks" and detail["anamnesis"]["risk_factors"] == ["prematurity"]
+    listed = c.get("/v1/chats", headers=h).json()[0]
+    assert listed["verdict"] == verdict["verdict"] and listed["person"] == "Алия" and listed["pending"] is None
+    again = c.post(f"/v1/chats/{chat['id']}/recordings", files=files[:1], headers=h)
+    assert again.status_code == 409          # a new request for recordings is needed first
+
+
+def test_urgent_symptom_is_decided_by_code(world):
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    claude.script = [call("report_symptoms", {"symptoms": ["chest_pain"], "risk_factors": [], "summary": "Давит в груди полчаса."}), text("Пожалуйста, позвоните 103 прямо сейчас.")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Давит в груди уже полчаса"}, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["text", "urgent", "text"] and r[1]["data"] == {"reasons": ["chest_pain"]}
+    result = json.loads(claude.requests[-1]["messages"][-1]["content"][0]["content"])
+    assert result["urgent"] is True
+    claude.script = [call("report_symptoms", {"symptoms": ["chest_pain"], "risk_factors": [], "summary": "Давит в груди полчаса."}), text("Звоните 103.")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Всё ещё давит"}, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["text", "text"]          # the card is shown once per chat
+
+
+def test_assistant_failure_keeps_the_conversation_valid(world):
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    claude.script = [call("list_people", {}), RuntimeError("network")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Привет"}, headers=h).json()["messages"]
+    assert r[-1]["text"] == assistant_mod.FAILED
+    claude.script = [text("Здравствуйте! Кого проверяем?")]
+    c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Привет ещё раз"}, headers=h)
+    msgs = claude.requests[-1]["messages"]
+    valid_conversation(msgs)
+    assert msgs[-1] == {"role": "user", "content": "Привет ещё раз"}
+
+
+def test_refusal_and_off_topic(world):
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    claude.script = [SimpleNamespace(stop_reason="refusal", content=[], stop_details=None)]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "какой курс доллара"}, headers=h).json()["messages"]
+    assert r[-1]["text"] == assistant_mod.REFUSED
+
+
+def test_check_without_assistant(world):
+    """The check works from buttons when Claude is unavailable: fixed texts instead of explanations."""
+    c = world.c
+    h = login(c)
+    c.put("/admin/api/settings", json={"assistant_enabled": False}, headers=admin_headers(c))
+    y = date.today().year
+    me = c.post("/v1/people", json={"name": "Айгерим", "relation": "self", "birth_year": y - 55}, headers=h).json()
+    chat = c.post("/v1/chats", headers=h).json()
+    r = c.post(f"/v1/chats/{chat['id']}/check", json={"person_id": me["id"], "symptoms": ["palpitations"]}, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["text", "record_request", "text"] and r[1]["data"]["branch"] == "adult"
+    files = [("files", (f"r{i}.wav", wav(heart(bpm=72, seed=i)), "audio/wav")) for i in range(4)]
+    r = c.post(f"/v1/chats/{chat['id']}/recordings", data={"sites": "AV,PV,TV,MV"}, files=files, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["recordings", "analysis", "text"]
+    assert r[1]["data"]["adult"]["rhythm"] == "regular" and 60 <= r[1]["data"]["adult"]["pulse_bpm"] <= 80
+    assert world.claude.requests == []
+    urgent = c.post(f"/v1/chats/{chat['id']}/check", json={"person_id": me["id"], "symptoms": ["fainting"]}, headers=h).json()["messages"]
+    assert [m["kind"] for m in urgent] == ["text", "urgent", "text"]
+
+
+def test_bad_recording_keeps_the_request_open(world):
+    c = world.c
+    h = login(c)
+    y = date.today().year
+    p = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 1}, headers=h).json()
+    c.put("/admin/api/settings", json={"assistant_enabled": False}, headers=admin_headers(c))
+    chat = c.post("/v1/chats", headers=h).json()
+    c.post(f"/v1/chats/{chat['id']}/check", json={"person_id": p["id"]}, headers=h)
+    r = c.post(f"/v1/chats/{chat['id']}/recordings", files=[("files", ("x.wav", b"not audio", "audio/wav"))], headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "unreadable_audio"
+    assert c.get(f"/v1/chats/{chat['id']}", headers=h).json()["pending"]["person_id"] == p["id"]
+
+
+def test_kept_audio_and_deleting_everything(world):
+    c = world.c
+    h = login(c)
+    c.patch("/v1/me", json={"keep_audio": True, "name": "Айгерим"}, headers=h)
+    c.put("/admin/api/settings", json={"assistant_enabled": False}, headers=admin_headers(c))
+    y = date.today().year
+    p = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 1}, headers=h).json()
+    chat = c.post("/v1/chats", headers=h).json()
+    c.post(f"/v1/chats/{chat['id']}/check", json={"person_id": p["id"]}, headers=h)
+    r = c.post(f"/v1/chats/{chat['id']}/recordings", files=[("files", ("a.wav", wav(heart()), "audio/wav"))], headers=h).json()
+    rid = r["messages"][1]["data"]["result_id"]
+    audio = c.get(f"/v1/results/{rid}/audio/0", headers=h)
+    assert audio.status_code == 200 and audio.content[:4] == b"RIFF"
+    assert (world.tmp / "audio" / rid / "0.wav").exists()
+    assert c.delete("/v1/me", headers=h).status_code == 204
+    assert not (world.tmp / "audio" / rid).exists() and c.get("/v1/me", headers=h).status_code == 401
+    with c.app.state.db.session() as s:
+        from heartapi.db import Chat, Person, Result
+        assert s.query(Result).count() == 0 and s.query(Chat).count() == 0 and s.query(Person).count() == 0
+
+
+# ---------- admin
+
+def test_admin_panel_api(world):
+    c = world.c
+    assert c.post("/admin/api/login", json={"email": ADMIN[0], "password": "wrong"}).status_code == 401
+    assert c.get("/admin/api/overview").status_code == 401
+    a = admin_headers(c)
+    h = login(c)
+    users = c.get("/admin/api/users", headers=a).json()
+    assert users["total"] == 1 and users["items"][0]["phone"] == "+7 701 ••• 45 67"
+    uid = users["items"][0]["id"]
+    assert c.get(f"/admin/api/users/{uid}", headers=a).json()["phone_full"] == "+77011234567"
+    assert c.get("/admin/api/users?q=4567", headers=a).json()["total"] == 1 and c.get("/admin/api/users?q=zzz", headers=a).json()["total"] == 0
+
+    c.post(f"/admin/api/users/{uid}/block", json={"blocked": True}, headers=a)
+    assert c.get("/v1/me", headers=h).status_code == 401          # sessions are dropped with the block
+    s = c.post("/v1/auth/whatsapp").json()
+    assert c.post("/internal/whatsapp/incoming", json={"phone": "+77011234567", "code": s["code"]},
+                  headers={"x-bridge-secret": SECRET}).json()["result"] == "blocked"
+    c.post(f"/admin/api/users/{uid}/block", json={"blocked": False}, headers=a)
+
+    o = c.get("/admin/api/overview", headers=a).json()
+    assert o["users"]["total"] == 1 and len(o["series"]) == 14 and o["whatsapp"]["state"] == "connected" and o["assistant"]
+    w = c.get("/admin/api/whatsapp", headers=a).json()
+    assert w["bridge"]["phone"] == "+77000000001" and w["recent"][0]["phone"] in {"—", "+7 701 ••• 45 67"}
+    assert c.post("/admin/api/whatsapp/logout", headers=a).status_code == 200 and world.bridge.commands == ["/logout"]
+    assert c.post("/admin/api/whatsapp/format", headers=a).status_code == 404
+    assert c.put("/admin/api/settings", json={"nope": True}, headers=a).status_code == 422
+    sysinfo = c.get("/admin/api/system", headers=a).json()
+    assert sysinfo["answers"] == {"child": True, "adult_rhythm": True, "adult_pump": True} and sysinfo["assistant"]["model"] == "claude-sonnet-5-5"
+    actions = [x["action"] for x in c.get("/admin/api/audit", headers=a).json()["items"]]
+    assert {"admin_login", "user_blocked", "user_unblocked", "whatsapp_logout", "signup", "login"} <= set(actions)
+    assert c.delete(f"/admin/api/users/{uid}", headers=a).status_code == 204
+    assert c.get("/admin/api/users", headers=a).json()["total"] == 0
+
+
+def test_panel_route(world):
+    c = world.c
+    assert c.get("/admin").status_code == 503                           # not built in this test
+    r = c.get("/admin/api/nothing")
+    assert r.status_code in {401, 404} and "error" in r.json()
+
+
+def test_bare_api_still_needs_its_key(models, tmp_path):
+    cfg = Settings.from_env(models_dir=models, data_dir=tmp_path, database_url=f"sqlite:///{(tmp_path / 'b.db').as_posix()}", api_key="k")
+    with TestClient(create_app(settings=cfg, panel=tmp_path)) as c:
+        assert c.get("/v1/info").status_code == 401 and c.get("/v1/info", headers={"x-api-key": "k"}).status_code == 200
+        assert c.post("/v1/auth/demo", json={"code": "x"}).status_code == 404      # the app's routes do not use the model key
+
+
+def test_notes_to_itself_are_not_shown(world):
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    claude.script = [call("list_people", {}, say="Born March, 6 years old now -> 2020."), text("Как зовут ребёнка?")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Хочу проверить дочь"}, headers=h).json()["messages"]
+    assert [m["text"] for m in r[1:]] == ["Как зовут ребёнка?"]
+    assert claude.requests[-1]["messages"][2]["content"][1]["text"].startswith("Born March")     # Claude still sees its own note
+    assert not assistant_mod.is_note("Отмечу «быстро устаёт».") and assistant_mod.is_note("ok -> 2020")
+
+
+def test_choices_once_and_under_the_question(world):
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    nine = ["Боль в груди", "Обмороки", "Сильная одышка", "Синие губы", "Сердцебиение", "Отёки", "Одышка при нагрузке", "Быстро устаёт",
+            "Ничего из этого"]
+    claude.script = [call("show_choices", {"options": nine, "multiple": True}),
+                     call("show_choices", {"options": nine, "multiple": True}, n=1),
+                     text("Выберите всё, что подходит.")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Проверим дочь"}, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["text", "text", "choices"]
+    shown = r[-1]["data"]["options"]
+    assert shown == nine[:7] + ["Ничего из этого"]        # at most 8, and the way out is never cut
+
+
+def test_verdict_first_then_the_explanation(world):
+    """explain=later: the verdict comes back as soon as the models are done; the assistant's words follow on a second request, once."""
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": date.today().year - 6, "birth_month": 3},
+                    headers=h).json()
+    claude.script = [text("Прикрепите записи.")]
+    c.post(f"/v1/chats/{chat['id']}/check", json={"person_id": person["id"], "symptoms": []}, headers=h)
+    before = len(claude.requests)
+    files = [("files", ("r.wav", wav(heart(seed=1)), "audio/wav"))]
+    r = c.post(f"/v1/chats/{chat['id']}/recordings?explain=later", files=files, headers=h).json()
+    assert [m["kind"] for m in r["messages"]] == ["recordings", "analysis"] and r["explain"] is True
+    assert len(claude.requests) == before                          # Claude was not asked yet
+    plan = {"person_id": None, "urgency": "routine", "specialist": "pediatrician", "tests": [], "summary": "Планово."}
+    claude.script = [call("give_plan", plan), text("Признаков не найдено. Покажите Алию педиатру при плановом осмотре.")]
+    out = c.post(f"/v1/chats/{chat['id']}/explain", headers=h).json()["messages"]
+    assert [m["kind"] for m in out] == ["text", "plan"]
+    assert c.post(f"/v1/chats/{chat['id']}/explain", headers=h).json()["messages"] == []      # only once
+    valid_conversation(claude.requests[-1]["messages"])
+    stored = c.get(f"/v1/chats/{chat['id']}", headers=h).json()["messages"]
+    assert [m["kind"] for m in stored][-4:] == ["recordings", "analysis", "text", "plan"]

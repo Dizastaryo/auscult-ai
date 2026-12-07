@@ -3,49 +3,92 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      server_url:
+        description: "Server address baked into the iPhone build, e.g. 192.168.1.5 (port 8000 is added). Empty: 127.0.0.1"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ml:
-    # macOS because only there Core ML can be executed and compared with PyTorch
-    runs-on: macos-15
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e "ml[export,coreml,dev]"
-      - run: cd ml && python -m pytest -q
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch && pip install -e "ml[dev]"
+      - run: cd ml && python -m pytest -q -x
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get install -y libsndfile1
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch && pip install -e ml -e "server[dev]"
+      - run: cd server && python -m pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Admin panel builds (types checked)
+        run: cd admin && npm ci && npm run build
+      - name: WhatsApp bridge tests
+        run: cd bridge && npm ci && npm test
 
   ios:
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Core tests (parity with Python)
-        run: cd ios/CardioCore && swift test
+      - name: Logic tests (AuscultKit, against real answers of the server)
+        run: cd ios/AuscultKit && swift test
       - run: brew install xcodegen
       - run: cd ios && xcodegen generate
       - name: Unsigned device build
+        env:
+          SERVER_URL: ${{ inputs.server_url }}
         run: |
           cd ios
-          xcodebuild -project CardioScreen.xcodeproj -scheme CardioScreen -configuration Release -sdk iphoneos \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          mkdir -p ipa/Payload && cp -R build/Build/Products/Release-iphoneos/CardioScreen.app ipa/Payload/
-          cd ipa && zip -qry CardioScreen-unsigned.ipa Payload
+          URL="${SERVER_URL:-}"
+          if [ -n "$URL" ] && ! echo "$URL" | grep -q '://'; then URL="http://$URL"; fi
+          if [ -n "$URL" ] && ! echo "$URL" | grep -Eq ':[0-9]+$'; then URL="$URL:8000"; fi
+          echo "server in the build: ${URL:-http://127.0.0.1:8000}"
+          xcodebuild -project Auscult.xcodeproj -scheme Auscult -configuration Release -sdk iphoneos             -derivedDataPath build CODE_SIGNING_ALLOWED=NO ${URL:+AUSCULT_API_URL=$URL} build
+          mkdir -p ipa/Payload && cp -R build/Build/Products/Release-iphoneos/Auscult.app ipa/Payload/
+          cd ipa && zip -qry Auscult-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
-        with: { name: CardioScreen-ipa, path: ios/ipa/CardioScreen-unsigned.ipa }
-      - name: Simulator screenshots
+        with: { name: Auscult-ipa, path: ios/ipa/Auscult-unsigned.ipa }
+      - name: Simulator screenshots (server in memory, -mock)
         run: |
           cd ios
-          xcodebuild -project CardioScreen.xcodeproj -scheme CardioScreen -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project Auscult.xcodeproj -scheme Auscult -configuration Debug -sdk iphonesimulator             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
           xcrun simctl boot "$DEV" && xcrun simctl bootstatus "$DEV" -b
-          xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/CardioScreen.app
+          xcrun simctl status_bar "$DEV" override --time 9:41 --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/Auscult.app
           mkdir -p shots
-          xcrun simctl launch "$DEV" com.diploma.cardioscreen && sleep 8 && xcrun simctl io "$DEV" screenshot shots/1-start.png
-          xcrun simctl terminate "$DEV" com.diploma.cardioscreen
-          xcrun simctl launch "$DEV" com.diploma.cardioscreen -acceptedDisclaimer YES && sleep 8 && xcrun simctl io "$DEV" screenshot shots/2-home.png
+          i=0
+          for s in login chat history adult urgent drawer profile result report about howto; do
+            i=$((i+1))
+            xcrun simctl launch --terminate-running-process "$DEV" com.diploma.auscult -mock -screen "$s"
+            sleep 6
+            xcrun simctl io "$DEV" screenshot "shots/$(printf %02d $i)-$s.png"
+          done
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: screenshots, path: ios/shots }

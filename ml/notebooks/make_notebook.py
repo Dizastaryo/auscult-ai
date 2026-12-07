@@ -26,44 +26,259 @@ def code(s: str) -> dict:
     return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": s}
 
 
-SETUP = '''import base64, io, os, sys, zipfile, pathlib
+SETUP = '''import base64, io, os, shutil, subprocess, sys, time, zipfile, pathlib
+NAME = "{name}"
 CODE = "{bundle}"
 COLAB = "google.colab" in sys.modules
 if COLAB:
     from google.colab import drive
     drive.mount("/content/drive")
-    WORK, RUN = "/content/cardio_work", "/content/drive/MyDrive/cardio_runs/base"   # Drive survives disconnects
+    WORK, RUN = "/content/cardio_work", f"/content/drive/MyDrive/cardio_{{NAME}}"   # Drive survives disconnects
 else:
-    WORK, RUN = "/kaggle/temp/cardio_work", "/kaggle/working/base"
-pathlib.Path(WORK).mkdir(parents=True, exist_ok=True)
+    WORK, RUN = "/kaggle/temp/cardio_work", f"/kaggle/working/{{NAME}}"
+for d in (WORK, RUN):
+    pathlib.Path(d).mkdir(parents=True, exist_ok=True)
 zipfile.ZipFile(io.BytesIO(base64.b64decode(CODE))).extractall(WORK)
 os.chdir(WORK)
-os.environ.update(DATA=f"{{WORK}}/data", RUN=RUN)
+DATA = f"{{WORK}}/data"
+os.environ.update(M2D_WEIGHTS=f"{{DATA}}/m2d")
+!pip install -q soundfile timm pytest
 import torch
-print("GPU:", torch.cuda.get_device_name() if torch.cuda.is_available() else "НЕТ - включите GPU в настройках")
-!pip install -q soundfile onnx onnxruntime pytest coremltools'''
+GPUS = torch.cuda.device_count()
+print("GPU:", [torch.cuda.get_device_name(i) for i in range(GPUS)] or "НЕТ - включите GPU в настройках")
+assert GPUS, "Без GPU обучение не запускаем"
+T0 = time.time()'''
 
-cells = [
-    md("# Обучение модели выявления шумов сердца\n\n"
+HELPERS = '''def hours():
+    return (time.time() - T0) / 3600
+
+def step(*cmd):
+    print(">>>", *cmd, flush=True)
+    r = subprocess.run([sys.executable, "-m", *cmd], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(r.stdout[-7000:], flush=True)
+    assert r.returncode == 0, "шаг не прошёл, дальше не идём"
+
+def train(name, *args, module="cardio.train", folds=(0, 1, 2, 3, 4)):
+    # folds are spread over the available GPUs; a finished fold is skipped, an interrupted one resumes
+    out = f"{RUN}/{name}"
+    pathlib.Path(out).mkdir(parents=True, exist_ok=True)
+    jobs = []
+    for g in range(GPUS):
+        mine = [str(f) for f in folds[g::GPUS]]
+        if mine:
+            cmd = [sys.executable, "-m", module, "--root", DATA, "--out", out, *map(str, args), "--folds", *mine]
+            jobs.append((subprocess.Popen(cmd, env={**os.environ, "CUDA_VISIBLE_DEVICES": str(g)}, stdout=open(f"{out}/log{g}.txt", "a"), stderr=subprocess.STDOUT), g))
+    failed = [g for p, g in jobs if p.wait()]
+    for p, g in jobs:
+        print(f"--- {name}, GPU {g}:", *open(f"{out}/log{g}.txt").read().splitlines()[-(15 if g in failed else 2):], sep="\\n")
+    assert not failed, "обучение упало, причина выше"
+    print(f"{name}: готово, прошло {hours():.1f} ч", flush=True)
+
+def evaluate(name, *args):
+    r = subprocess.run([sys.executable, "-m", "cardio.evaluate", "--root", DATA, "--run", f"{RUN}/{name}", *args], text=True, capture_output=True)
+    assert r.returncode == 0, r.stderr[-3000:]
+
+def compare(*names, best=False):
+    r = subprocess.run([sys.executable, "-m", "cardio.compare", *(["--best"] if best else []), *[f"{RUN}/{n}" for n in names]], text=True, capture_output=True)
+    assert r.returncode == 0, r.stderr[-3000:]
+    return r.stdout.strip()
+
+def report():
+    # маленький архив с цифрами без весов: собирается после каждого этапа, чтобы результат не пропал
+    out = pathlib.Path(RUN).parent / f"{NAME}_report.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in pathlib.Path(RUN).rglob("*"):
+            if f.suffix in (".json", ".csv", ".txt"):
+                z.write(f, f.relative_to(RUN))
+        for f in pathlib.Path(DATA).glob("*manifest.csv"):
+            z.write(f, f.name)'''
+
+CANDIDATES = '''# имя: (сеть, эпохи, пациентов в шаге)
+CANDIDATES = {"cnn": ("cnn24", 40, 24), "b0": ("tf_efficientnetv2_b0.in1k", 40, 24), "m2d": ("m2d", 20, 12), "m2d_zoom": ("m2d-zoom", 20, 12)}
+done = []
+for name, (net, epochs, batch) in CANDIDATES.items():
+    if hours() > 8:
+        print("пропущено по времени:", name)
+        continue
+    train(name, "--backbone", net, "--epochs", epochs, "--batch", batch)
+    evaluate(name)
+    done.append(name)
+    report()
+print(compare(*done))
+BEST = pathlib.Path(compare(*done, best=True)).name
+print("Лучшая одиночная сеть:", BEST)'''
+
+TRANSFER = '''names = []
+for ds in ["zchsound", "circor"]:
+    if hours() > 9.5:
+        print("пропущено по времени:", ds)
+        continue
+    net, epochs, batch = CANDIDATES[BEST]
+    train(f"no_{ds}", "--backbone", net, "--epochs", epochs, "--batch", batch, "--exclude", ds, folds=(0, 1))
+    evaluate(f"no_{ds}", "--transfer")
+    names.append(f"no_{ds}")
+    report()
+if names:
+    print(compare(*names))'''
+
+FINISH = '''report()
+weights = pathlib.Path(RUN).parent / f"{NAME}_weights.zip"
+with zipfile.ZipFile(weights, "w", zipfile.ZIP_STORED) as z:
+    for f in pathlib.Path(RUN, BEST).rglob("*"):
+        if f.suffix in (".pt", ".json"):
+            z.write(f, f"{BEST}/{f.relative_to(pathlib.Path(RUN, BEST))}")
+# остальные веса не нужны в результате: они только увеличат его на гигабайты
+for f in pathlib.Path(RUN).rglob("*.pt"):
+    if f.parts[-3] != BEST:
+        f.unlink()
+!ls -la {RUN}/..'''
+
+ADULT_CANDIDATES = '''# имя: (сеть, эпохи, людей в шаге)
+CANDIDATES = {"cnn": ("cnn24", 30, 24), "b0": ("tf_efficientnetv2_b0.in1k", 30, 24), "m2d": ("m2d", 15, 12), "m2d_zoom": ("m2d-zoom", 15, 12)}
+done = []
+for name, (net, epochs, batch) in CANDIDATES.items():
+    if hours() > 8:
+        print("пропущено по времени:", name)
+        continue
+    train(name, "--backbone", net, "--epochs", epochs, "--batch", batch, module="cardio.adult_train")
+    done.append(name)
+    report()'''
+
+adult_cells = [
+    md("# Взрослая модель: HFrEF (620 человек)\n\nОтветы: снижена ли насосная функция сердца, ровный ли ритм, какой пульс.\n\n"
        "**Kaggle:** Settings → Accelerator → *GPU T4 x2*, Internet → *On*, затем *Save Version → Save & Run All* (работает в фоне).  \n"
        "**Colab:** Runtime → Change runtime type → *T4 GPU*, затем *Run all*. После обрыва запустите снова: обучение продолжится."),
-    code(SETUP.format(bundle=bundle())),
-    md("## 1. Тесты, данные, разбиение по людям"),
-    code("!python -m pytest -q\n!python -m cardio.download --root $DATA\n!python -m cardio.manifest --root $DATA"),
-    md("## 2. Обучение (5 фолдов)"),
-    code("!python -m cardio.train --root $DATA --out $RUN --epochs 60"),
-    md("## 3. Метрики на кросс-валидации\n\nСравнивать варианты моделей можно **только** по этим числам (`oof`)."),
-    code("!python -m cardio.evaluate --root $DATA --run $RUN"),
-    md("## 4. Финальный тест\n\n`FINAL = True` ставится один раз, когда модель выбрана окончательно. "
-       "Если подбирать модель по тесту, результат станет недостоверным."),
-    code("FINAL = False\nif FINAL:\n    !python -m cardio.download --root $DATA --external\n    !python -m cardio.manifest --root $DATA\n"
-         "    !python -m cardio.evaluate --root $DATA --run $RUN --final"),
-    md("## 5. Экспорт для телефона"),
-    code("!python -m cardio.export --run $RUN --out $RUN/export --coreml\n!cd $RUN && zip -qr ../cardio_result.zip . && ls -la .. export"),
+    code(SETUP.format(bundle=bundle(), name="adults")),
+    code(HELPERS),
+    md("## 1. Тесты, данные, веса M2D, метки ритма по ЭКГ"),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\nstep('cardio.download', '--root', DATA, '--set', 'adults')\nstep('cardio.adult', '--root', DATA, '--cache')"),
+    md("## 2. Ритм и пульс по звуку (без нейросети)\n\nПравда – по ЭКГ, записанной одновременно со звуком."),
+    code("step('cardio.rhythm', '--root', DATA, '--out', f'{RUN}/rhythm')\nreport()"),
+    md("## 3. Насосная функция: четыре кандидата\n\nСеть учится точному проценту по УЗИ, а не только «да / нет». Разбиение авторов набора, "
+       "поэтому результат сравним с их 0,875 (только звук)."),
+    code(ADULT_CANDIDATES),
+    md("## 4. Сравнение и честные проверки\n\nНе пульс ли выдаёт болезнь? Что у людей с ровным ритмом? Сколько ложных тревог во второй больнице?"),
+    code("step('cardio.adult_eval', '--root', DATA, '--runs', *[f'{RUN}/{n}' for n in done], '--community')\n"
+         "BEST = pathlib.Path(RUN, 'best.txt').read_text()\nprint('Лучшая одиночная сеть:', BEST)\nreport()"),
+    md("## 5. Результаты\n\n`adults_report.zip` (несколько МБ) – прислать для разбора. `adults_weights.zip` – веса лучшей сети, для сервера."),
+    code(FINISH),
 ]
 
-out = ML / "notebooks" / "train_cloud.ipynb"
-out.write_text(json.dumps({"cells": cells, "metadata": {"accelerator": "GPU", "kernelspec": {"name": "python3", "display_name": "Python 3"},
-                                                         "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5},
-                          ensure_ascii=False, indent=1), encoding="utf-8")
-print(out, out.stat().st_size)
+cells = [
+    md("# Детская модель: CirCor + ZCHSound\n\nОтветы: нужна ли проверка сердца (УЗИ) и предполагаемый порок (VSD, ASD, PDA).\n\n"
+       "**Kaggle:** Settings → Accelerator → *GPU T4 x2*, Internet → *On*, затем *Save Version → Save & Run All* (работает в фоне).  \n"
+       "**Colab:** Runtime → Change runtime type → *T4 GPU*, затем *Run all*. После обрыва запустите снова: обучение продолжится."),
+    code(SETUP.format(bundle=bundle(), name="children")),
+    code(HELPERS),
+    md("## 1. Тесты, данные, веса M2D, разбиение по людям"),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\nstep('cardio.download', '--root', DATA, '--set', 'children')\nstep('cardio.manifest', '--root', DATA, '--cache')"),
+    md("## 2. Четыре кандидата\n\nМаленькая сеть с нуля, EfficientNetV2, M2D с её родной спектрограммой и M2D с нашей. "
+       "Выбор только по кросс-валидации, закрытый тест не используется."),
+    code(CANDIDATES),
+    md("## 2а. Какой порок: сеть против простого классификатора\n\nПорок называем, только если нижняя граница его AUROC не ниже 0,7 (решено заранее)."),
+    code("step('cardio.types', '--root', DATA, '--run', f'{RUN}/{BEST}')\nreport()"),
+    md("## 3. Проверка на чужой больнице\n\nОдин датасет прячется целиком, модель учится на другом и проверяется на спрятанном."),
+    code(TRANSFER),
+    md("## 4. Финальный тест\n\n`FINAL = True` ставится один раз, когда модель выбрана окончательно. "
+       "Если подбирать модель по тесту, результат станет недостоверным."),
+    code("FINAL = False\nif FINAL:\n    evaluate(BEST, '--final')\n    print(compare(BEST))"),
+    md("## 5. Результаты\n\n`children_report.zip` (несколько МБ) – прислать для разбора. `children_weights.zip` – веса лучшей сети, для сервера."),
+    code(FINISH),
+]
+
+FIND = """# веса и цифры прошлого запуска, подключённого как Input
+found = sorted(pathlib.Path("/kaggle/input").rglob("children/m2d_zoom/fold0/model.pt")) if not COLAB else []
+if COLAB:
+    found = sorted(pathlib.Path("/content/drive/MyDrive/cardio_children").rglob("m2d_zoom/fold0/model.pt"))
+assert found, "Не найдены веса: справа Add Input -> Your Work -> Notebooks -> model-1 heart (последняя версия)"
+SOURCE = found[0].parents[1]
+print("веса:", SOURCE)
+shutil.copytree(SOURCE, f"{RUN}/m2d_zoom", dirs_exist_ok=True)       # Input только для чтения, а оценка пишет файлы
+for f in sorted(pathlib.Path(RUN, "m2d_zoom").glob("fold*/model.pt")):
+    print(f.parent.name, round(f.stat().st_size / 1e6), "MB")"""
+
+CHECK = """# тот же ли закрытый тест: разбиение должно совпасть с прошлым запуском
+import pandas as pd
+new = pd.read_csv(f"{DATA}/manifest.csv", dtype={"fold": str}, keep_default_na=False)
+old = [f for f in sorted(pathlib.Path("/kaggle/input").rglob("children_report.zip"))]
+if old:
+    with zipfile.ZipFile(old[0]) as z:
+        before = pd.read_csv(z.open("manifest.csv"), dtype={"fold": str}, keep_default_na=False)
+    same = set(new[new.fold == "test"].patient) == set(before[before.fold == "test"].patient)
+    print("закрытый тест совпадает с прошлым запуском:", same)
+    assert same, "разбиение изменилось, тест открывать нельзя"
+print("детей в закрытом тесте:", new[new.fold == "test"].patient.nunique())"""
+
+final_cells = [
+    md("# Детская модель: закрытый тест (открывается один раз)\n\n340 детей, которых модель не видела ни при обучении, ни при выборе. "
+       "Справа **Add Input → Your Work → Notebooks → model-1 heart**, затем *GPU T4 x2*, Internet *On*, *Save Version → Save & Run All*."),
+    code(SETUP.format(bundle=bundle(), name="children_final")),
+    code(HELPERS),
+    code(FIND),
+    code("step('cardio.download', '--root', DATA, '--set', 'children')\nstep('cardio.manifest', '--root', DATA, '--cache')"),
+    code(CHECK),
+    md("## Закрытый тест"),
+    code("step('cardio.evaluate', '--root', DATA, '--run', f'{RUN}/m2d_zoom', '--final')\n"
+         "r = subprocess.run([sys.executable, '-m', 'cardio.compare', f'{RUN}/m2d_zoom'], text=True, capture_output=True)\nprint(r.stdout)\n"
+         "for f in pathlib.Path(RUN).rglob('*.pt'):\n    f.unlink()      # веса уже есть в прошлом запуске\nreport()\n!ls -la {RUN}/.."),
+]
+
+TEACHERS = """# учителя из прошлых запусков, подключённых как Input
+kids = sorted(pathlib.Path("/kaggle/input").rglob("children/m2d_zoom/fold0/model.pt"))
+grown = sorted(pathlib.Path("/kaggle/input").rglob("adults/m2d/fold0/model.pt"))
+assert kids, "Нет детского учителя: справа Add Input -> Your Work -> Notebooks -> model-1 heart"
+assert grown, "Нет взрослого учителя: справа Add Input -> Your Work -> Notebooks -> взрослый ноутбук (последняя версия)"
+CHILD_TEACHER = str(kids[0].parents[1])
+ADULT_TEACHER = f"{RUN}/adult_teacher"
+shutil.copytree(grown[0].parents[1], ADULT_TEACHER, dirs_exist_ok=True)     # Input только для чтения, а оценка пишет файлы
+for t in (CHILD_TEACHER, ADULT_TEACHER):
+    print("учитель:", t, sorted(p.parent.name for p in pathlib.Path(t).glob("fold*/model.pt")))"""
+
+CHILD_STUDENT = """# Правило, записанное ДО запуска: детского ученика проверяем на закрытом тесте один раз, ничего после этого не меняем.
+train("children_student", "--teacher", CHILD_TEACHER, "--backbone", "cnn24", "--epochs", 40, "--batch", 24, module="cardio.distill")
+step("cardio.evaluate", "--root", DATA, "--run", f"{RUN}/children_student", "--final")
+step("cardio.types", "--root", DATA, "--run", f"{RUN}/children_student")
+print(compare("children_student"))
+report()"""
+
+ADULT_STUDENT = """train("adults_student", "--task", "adults", "--teacher", ADULT_TEACHER, "--backbone", "cnn24", "--epochs", 40, "--batch", 24, module="cardio.distill")
+# сравнение с учителем на тех же людях, затем вторая больница для ученика
+step("cardio.adult_eval", "--root", DATA, "--runs", ADULT_TEACHER, f"{RUN}/adults_student")
+step("cardio.adult_eval", "--root", DATA, "--runs", f"{RUN}/adults_student", "--community")
+report()"""
+
+STUDENT_FINISH = """with zipfile.ZipFile(pathlib.Path(RUN).parent / f"{NAME}_weights.zip", "w") as z:     # ученики маленькие: несколько МБ
+    for name in ("children_student", "adults_student"):
+        for f in pathlib.Path(RUN, name).rglob("*"):
+            if f.suffix in (".pt", ".json"):
+                z.write(f, f.relative_to(RUN))
+for f in pathlib.Path(ADULT_TEACHER).rglob("*.pt"):
+    f.unlink()      # копия учителя: его веса уже есть в прошлом запуске
+!ls -la {RUN}/.."""
+
+student_cells = [
+    md("# Быстрые сети-ученики (дистилляция): детская и взрослая\n\n"
+       "Маленькая сеть `cnn24` учится у большой: учитель части k учит ученика части k на тех же людях, часть k не видит никто из них.  \n"
+       "Справа **Add Input → Your Work → Notebooks**: `model-1 heart` (детский) и взрослый ноутбук, оба последней версии. "
+       "Затем *GPU T4 x2*, Internet *On*, *Save Version → Save & Run All*."),
+    code(SETUP.format(bundle=bundle(), name="students")),
+    code(HELPERS),
+    code(TEACHERS),
+    md("## 1. Дети: данные и проверка, что закрытый тест тот же"),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\nstep('cardio.download', '--root', DATA, '--set', 'children')\nstep('cardio.manifest', '--root', DATA, '--cache')"),
+    code(CHECK),
+    md("## 2. Детский ученик, затем один раз закрытый тест"),
+    code(CHILD_STUDENT),
+    md("## 3. Взрослый ученик\n\nЗакрытого теста у взрослых нет: сравнение с учителем по частям, затем ложные тревоги во второй больнице."),
+    code("step('cardio.download', '--root', DATA, '--set', 'adults')\nstep('cardio.adult', '--root', DATA, '--cache')"),
+    code(ADULT_STUDENT),
+    md("## 4. Результаты\n\n`students_report.zip` – цифры для разбора. `students_weights.zip` – веса обоих учеников, для сервера."),
+    code(STUDENT_FINISH),
+]
+
+for name, content in (("children", cells), ("adults", adult_cells), ("children_final", final_cells), ("students", student_cells)):
+    out = ML / "notebooks" / f"{name}.ipynb"
+    out.write_text(json.dumps({"cells": content, "metadata": {"accelerator": "GPU", "kernelspec": {"name": "python3", "display_name": "Python 3"},
+                                                               "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5},
+                              ensure_ascii=False, indent=1), encoding="utf-8")
+    print(out, out.stat().st_size)

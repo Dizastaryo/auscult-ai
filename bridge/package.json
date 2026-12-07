@@ -1,0 +1,18 @@
+{
+  "name": "auscult-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WhatsApp bridge: reads login codes that people send to the service number and passes them to the server",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/bridge.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "baileys": "7.0.1",
+    "pino": "^9.6.0"
+  }
+}
