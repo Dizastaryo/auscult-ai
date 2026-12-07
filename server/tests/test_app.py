@@ -166,11 +166,11 @@ def test_consent_is_recorded_once(world):
 
 def test_login_options(world):
     c = world.c
-    assert c.get("/v1/auth/options").json() == {"whatsapp": True, "demo": True}
+    assert c.get("/v1/auth/options").json() == {"whatsapp": True, "demo": True, "mock": False}
     world.bridge.state = {"state": "qr", "qr": "x", "phone": None}
     c.app.state.bridge._cache = None
     c.put("/admin/api/settings", json={"demo_login": False}, headers=admin_headers(c))
-    assert c.get("/v1/auth/options").json() == {"whatsapp": False, "demo": False}
+    assert c.get("/v1/auth/options").json() == {"whatsapp": False, "demo": False, "mock": False}
 
 
 def test_samples_page(tmp_path):
@@ -468,3 +468,18 @@ def test_verdict_first_then_the_explanation(world):
     valid_conversation(claude.requests[-1]["messages"])
     stored = c.get(f"/v1/chats/{chat['id']}", headers=h).json()["messages"]
     assert [m["kind"] for m in stored][-4:] == ["recordings", "analysis", "text", "plan"]
+
+
+def test_mock_login_only_when_switched_on(world, models, tmp_path):
+    """TEMPORARY mock login: off by default (404); with AUTH_MOCK it signs in one test account, which then works like any other."""
+    assert world.c.post("/v1/auth/mock").status_code == 404
+    cfg = Settings.from_env(models_dir=models, data_dir=tmp_path / "m", database_url=f"sqlite:///{(tmp_path / 'm.db').as_posix()}",
+                            api_key=None, bridge_url="http://bridge", bridge_secret=SECRET, admin_email=None, admin_password=None,
+                            demo_code=None, auth_mock=True)
+    with TestClient(create_app(settings=cfg, claude=FakeClaude(), bridge_transport=httpx.MockTransport(FakeBridge().handler),
+                               panel=tmp_path / "none")) as c:
+        assert c.get("/v1/auth/options").json()["mock"] is True
+        first = c.post("/v1/auth/mock").json()
+        again = c.post("/v1/auth/mock").json()
+        assert first["user"]["phone"] == "+77777777777" and first["user"]["id"] == again["user"]["id"]
+        assert c.get("/v1/me", headers={"Authorization": f"Bearer {again['token']}"}).status_code == 200

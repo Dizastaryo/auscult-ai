@@ -44,6 +44,7 @@ class Settings:
     admin_email: str | None
     admin_password: str | None
     demo_code: str | None              # login without WhatsApp for the thesis defence; off when empty
+    auth_mock: bool = False            # TEMPORARY: login without WhatsApp as MOCK_PHONE (AUTH_MOCK=1); remove before release
     login_ttl: int = 120               # seconds a login code lives
     session_days: int = 90
     admin_session_hours: int = 12
@@ -65,6 +66,7 @@ class Settings:
             admin_email=(os.environ.get("ADMIN_EMAIL") or "").strip().lower() or None,
             admin_password=os.environ.get("ADMIN_PASSWORD") or None,
             demo_code=os.environ.get("DEMO_CODE") or None,
+            auth_mock=_flag("AUTH_MOCK", False),
         )
         values.update(override)
         return cls(**values)

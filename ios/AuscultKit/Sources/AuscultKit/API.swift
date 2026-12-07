@@ -115,6 +115,11 @@ public final class API: Sendable {
         try await call("GET", "/v1/auth/whatsapp/\(started.id)", headers: ["X-Login-Secret": started.secret], auth: false)
     }
 
+    /// TEMPORARY: login without WhatsApp while the service number is not linked (server AUTH_MOCK=1). Remove before release.
+    public func mockLogin() async throws -> LoginPolled {
+        try await call("POST", "/v1/auth/mock", headers: [:], body: Data())
+    }
+
     public func demoLogin(code: String) async throws -> LoginPolled {
         try await call("POST", "/v1/auth/demo", json: ["code": code], auth: false)
     }

@@ -140,6 +140,24 @@ public final class LoginModel {
         phase = .idle
     }
 
+    /// TEMPORARY: login without WhatsApp as the server's test number (AUTH_MOCK=1). Remove before release.
+    public func mock() async {
+        generation += 1
+        phase = .starting
+        do {
+            let r = try await api.mockLogin()
+            guard let token = r.token, let user = r.user else { phase = .failed("Тестовый вход не удался."); return }
+            api.tokens.save(token)
+            phase = .confirmed(phone: user.phone)
+            try? await sleep(1.2)                         // the same moment of success as after WhatsApp
+            onSignedIn(user)
+        } catch let e as APIError {
+            phase = .failed(e.code == "not_found" ? "Тестовый вход на сервере выключен." : e.message)
+        } catch {
+            phase = .failed(APIError.offline.message)
+        }
+    }
+
     /// Login without WhatsApp for the thesis defence (DEMO_CODE on the server).
     public func demo(code: String) async {
         generation += 1

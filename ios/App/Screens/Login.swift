@@ -111,17 +111,32 @@ private struct Start: View {
                             .frame(minHeight: 32).padding(.leading, 36)
                         }
                         .padding(.vertical, 4)
-                        Button(action: whatsapp) {
-                            HStack(spacing: 10) {
-                                if busy { ProgressView().tint(.white) } else { Image(systemName: "message.fill") }
-                                Text("Войти через WhatsApp")
+                        if options?.isMock == true {
+                            // TEMPORARY test login (server AUTH_MOCK=1): the server's test number, no WhatsApp. Remove before release.
+                            Button { Task { await login.mock() } } label: {
+                                HStack(spacing: 10) {
+                                    if busy { ProgressView().tint(.white) } else { Image(systemName: "arrow.right.circle.fill") }
+                                    Text("Войти")
+                                }
                             }
+                            .buttonStyle(FilledButton(color: Palette.brand))
+                            .disabled(busy || !consent)
+                            .opacity(consent ? 1 : 0.5)
+                            Text(consent ? "Тестовый вход: номер подставит сервер, WhatsApp не нужен." : "Отметьте согласие, чтобы войти.")
+                                .font(Typo.small).foregroundStyle(Palette.ink3).multilineTextAlignment(.center)
+                        } else {
+                            Button(action: whatsapp) {
+                                HStack(spacing: 10) {
+                                    if busy { ProgressView().tint(.white) } else { Image(systemName: "message.fill") }
+                                    Text("Войти через WhatsApp")
+                                }
+                            }
+                            .buttonStyle(FilledButton(color: Palette.wa))
+                            .disabled(busy || !consent || options?.whatsapp != true)
+                            .opacity(consent && options?.whatsapp == true ? 1 : 0.5)
+                            Text(consent ? "Откроется WhatsApp с готовым сообщением. Просто отправьте его." : "Отметьте согласие, чтобы войти.")
+                                .font(Typo.small).foregroundStyle(Palette.ink3).multilineTextAlignment(.center)
                         }
-                        .buttonStyle(FilledButton(color: Palette.wa))
-                        .disabled(busy || !consent || options?.whatsapp != true)
-                        .opacity(consent && options?.whatsapp == true ? 1 : 0.5)
-                        Text(consent ? "Откроется WhatsApp с готовым сообщением. Просто отправьте его." : "Отметьте согласие, чтобы войти.")
-                            .font(Typo.small).foregroundStyle(Palette.ink3).multilineTextAlignment(.center)
                         if options?.demo == true {
                             Button("Войти по демо-коду") { sheet = .demo }
                                 .font(Typo.sans(15, .medium)).foregroundStyle(consent ? Palette.ink2 : Palette.ink3)
@@ -170,7 +185,7 @@ private struct ReachBanner: View {
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.ink4))
             .transition(.opacity.combined(with: .move(edge: .bottom)))
         case .ok(let o):
-            if !o.whatsapp {
+            if !o.whatsapp && !o.isMock {
                 Label(o.demo ? "Вход через WhatsApp сейчас недоступен. Можно войти по демо-коду."
                              : "Вход через WhatsApp сейчас недоступен. Попробуйте через несколько минут.", systemImage: "clock")
                     .font(Typo.sans(13)).foregroundStyle(Palette.ink2).padding(12).frame(maxWidth: .infinity, alignment: .leading)

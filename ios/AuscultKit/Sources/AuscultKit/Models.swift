@@ -324,10 +324,14 @@ public struct LoginStarted: Codable, Equatable, Sendable {
 public struct LoginOptions: Codable, Equatable, Sendable {
     public var whatsapp: Bool
     public var demo: Bool
-    public init(whatsapp: Bool, demo: Bool) {
+    public var mock: Bool?               // TEMPORARY: login without WhatsApp (server AUTH_MOCK=1); remove before release
+    public init(whatsapp: Bool, demo: Bool, mock: Bool? = nil) {
         self.whatsapp = whatsapp
         self.demo = demo
+        self.mock = mock
     }
+
+    public var isMock: Bool { mock == true }
 }
 
 public struct LoginPolled: Codable, Equatable, Sendable {

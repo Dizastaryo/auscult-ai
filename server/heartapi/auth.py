@@ -20,6 +20,7 @@ from .settings import Settings
 from .whatsapp import REPLIES
 
 DEMO_PHONE = "+70000000000"
+MOCK_PHONE = "+77777777777"            # TEMPORARY mock login (AUTH_MOCK=1): one test account, everything else real
 router = APIRouter()
 
 
@@ -95,6 +96,7 @@ class Demo(BaseModel):
 class Options(BaseModel):
     whatsapp: bool = Field(description="the service number is linked: WhatsApp login works right now")
     demo: bool = Field(description="login with the demo code is switched on")
+    mock: bool = Field(False, description="TEMPORARY: login without WhatsApp is on (AUTH_MOCK=1)")
 
 
 @router.get("/v1/auth/options", response_model=Options, tags=["auth"])
@@ -104,7 +106,29 @@ async def options(request: Request):
     status = await request.app.state.bridge.status()
     with base.session() as s:
         demo_on = bool(st.demo_code) and bool(base.setting(s, "demo_login"))
-    return Options(whatsapp=status.get("state") == "connected", demo=demo_on)
+    return Options(whatsapp=status.get("state") == "connected", demo=demo_on, mock=st.auth_mock)
+
+
+@router.post("/v1/auth/mock", response_model=Polled, tags=["auth"])
+def mock_login(request: Request):
+    """TEMPORARY, for testing the app before the service WhatsApp number is linked: a session for MOCK_PHONE without any code.
+    Off unless AUTH_MOCK=1. Remove together with the app's mock button before release."""
+    st, base = settings(request), db(request)
+    if not st.auth_mock:
+        raise Refusal(404, "not_found", "Тестовый вход выключен.")
+    if not request.app.state.limits["start"].hit(f"mock:{client_ip(request)}"):
+        raise Refusal(429, "too_many", "Слишком много попыток входа. Подождите несколько минут.")
+    with base.session() as s:
+        user = s.scalars(select(User).where(User.phone == MOCK_PHONE)).first()
+        if user is None:
+            user = User(phone=MOCK_PHONE)
+            s.add(user)
+            s.flush()
+        if user.blocked:
+            raise Refusal(403, "blocked", "Вход с этого номера закрыт.")
+        t = new_session(s, user, st)
+        audit(s, MOCK_PHONE, "login", via="mock")
+        return Polled(status="verified", token=t, user=user_out(user))
 
 
 @router.post("/v1/auth/whatsapp", response_model=Started, tags=["auth"])

@@ -61,6 +61,24 @@ final class LoginTests: XCTestCase {
         XCTAssertNil(model.options)
     }
 
+    func testMockLoginTakesTheTestNumber() async throws {
+        let options = Data(#"{"whatsapp":false,"demo":false,"mock":true}"#.utf8)
+        let t = QueueTransport([(200, options), (200, try fixture("login_verified"))])
+        let tokens = MemoryTokenStore()
+        let model = LoginModel(api: API(transport: t, tokens: tokens), sleep: { _ in })
+        var signedIn: User?
+        model.whenSignedIn { signedIn = $0 }
+        await model.checkServer()
+        XCTAssertEqual(model.options?.isMock, true)
+        await model.mock()
+        XCTAssertEqual(t.seen.last?.path, "/v1/auth/mock")
+        XCTAssertNil(t.seen.last?.headers["Authorization"])
+        XCTAssertNotNil(signedIn)
+        XCTAssertNotNil(tokens.load())
+        let old = try JSONCoding.decoder.decode(LoginOptions.self, from: Data(#"{"whatsapp":true,"demo":false}"#.utf8))
+        XCTAssertFalse(old.isMock)                       // a server without the mock says nothing about it
+    }
+
     func testDemoLoginOffOnServer() async {
         let t = QueueTransport([(404, Data(#"{"error":{"code":"not_found","message":"Демо-вход выключен."}}"#.utf8))])
         let model = LoginModel(api: API(transport: t, tokens: MemoryTokenStore()), sleep: { _ in })

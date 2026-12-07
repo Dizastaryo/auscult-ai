@@ -45,6 +45,8 @@ public actor MockServer: Transport {
             polls += 1
             if polls < 3 { return ok(LoginPolled(status: "pending", expiresIn: 100, token: nil, user: nil)) }
             return ok(LoginPolled(status: "verified", expiresIn: 0, token: "mock-token", user: user))
+        case ("POST", "auth", 3) where p[2] == "mock":
+            return ok(LoginPolled(status: "verified", expiresIn: 0, token: "mock-token", user: user))
         case ("POST", "auth", 3) where p[2] == "demo":
             return ok(LoginPolled(status: "verified", expiresIn: 0, token: "mock-token", user: user))
         case ("POST", "auth", 3):
