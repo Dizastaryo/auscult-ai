@@ -309,10 +309,14 @@ private struct PDFPreview: UIViewRepresentable {
 
 /// One A4 page drawn with UIKit text: sharp in any viewer, selectable, small.
 enum ReportPDF {
+    // static, not local: a default argument of a nested function cannot capture a local value
+    static let ink = UIColor(white: 0.13, alpha: 1)
+    static let grey = UIColor(white: 0.45, alpha: 1)
+    static let page = CGRect(x: 0, y: 0, width: 595, height: 842)      // A4 in points
+    static let margin: CGFloat = 48
+    static let width: CGFloat = 595 - 2 * 48
+
     static func render(_ r: Report) -> Data {
-        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
-        let margin: CGFloat = 48
-        let width = page.width - 2 * margin
         let brand = UIColor(red: 0.557, green: 0.106, blue: 0.247, alpha: 1)
         let tone: UIColor = switch r.tone {
         case .ok: UIColor(red: 0.18, green: 0.48, blue: 0.37, alpha: 1)
@@ -324,7 +328,6 @@ enum ReportPDF {
             UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: fallback)
         }
         let title = font("Literata-Italic", 20, .semibold), h = font("Literata", 13, .semibold), body = font("Onest", 10), small = font("Onest", 8)
-        let ink = UIColor(white: 0.13, alpha: 1), grey = UIColor(white: 0.45, alpha: 1)
 
         return UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
             ctx.beginPage()
