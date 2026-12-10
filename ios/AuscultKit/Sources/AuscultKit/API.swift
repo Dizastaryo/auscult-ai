@@ -72,6 +72,20 @@ public struct Attachment: Equatable, Sendable {
     }
 }
 
+/// A file waiting under the input to be sent into the chat.
+public struct OutgoingFile: Equatable, Identifiable, Sendable {
+    public var id = UUID()
+    public var name: String
+    public var data: Data
+    public var info: AudioInfo?
+
+    public init(name: String, data: Data, info: AudioInfo?) {
+        self.name = name
+        self.data = data
+        self.info = info
+    }
+}
+
 /// Where the session token lives (Keychain in the app, memory in tests).
 public protocol TokenStore: AnyObject, Sendable {
     func load() -> String?
@@ -181,6 +195,17 @@ public final class API: Sendable {
         // the verdict comes back as soon as the models are done; the assistant's words follow (explain)
         let out: NewMessages = try await call("POST", "/v1/chats/\(chatId)/recordings?explain=later", headers: ["Content-Type": form.contentType],
                                               body: form.finish())
+        return out.messages
+    }
+
+    /// Recordings straight into the chat (the paperclip), with the text typed next to them.
+    public func sendFiles(_ files: [OutgoingFile], text: String, in chatId: String) async throws -> [Message] {
+        var form = Multipart()
+        form.field("text", text)
+        for f in files {
+            form.file("files", name: f.name, type: f.name.lowercased().hasSuffix(".flac") ? "audio/flac" : "audio/wav", data: f.data)
+        }
+        let out: NewMessages = try await call("POST", "/v1/chats/\(chatId)/files", headers: ["Content-Type": form.contentType], body: form.finish())
         return out.messages
     }
 

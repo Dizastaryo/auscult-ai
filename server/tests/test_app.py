@@ -437,13 +437,17 @@ def test_choices_once_and_under_the_question(world):
     chat = c.post("/v1/chats", headers=h).json()
     nine = ["Боль в груди", "Обмороки", "Сильная одышка", "Синие губы", "Сердцебиение", "Отёки", "Одышка при нагрузке", "Быстро устаёт",
             "Ничего из этого"]
-    claude.script = [call("show_choices", {"options": nine, "multiple": True}),
-                     call("show_choices", {"options": nine, "multiple": True}, n=1),
-                     text("Выберите всё, что подходит.")]
+    claude.script = [call("show_choices", {"options": nine, "multiple": True}, say="Что из этого замечали?"),
+                     text("Митральная (MV)")]               # what the model once wrote for the person after its own question
     r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Проверим дочь"}, headers=h).json()["messages"]
     assert [m["kind"] for m in r] == ["text", "text", "choices"]
+    assert r[1]["text"] == "Что из этого замечали?"
     shown = r[-1]["data"]["options"]
     assert shown == nine[:7] + ["Ничего из этого"]        # at most 8, and the way out is never cut
+    assert len(claude.script) == 1                         # the turn ended at the buttons: the model was not asked to go on
+    claude.script = [text("Понятно.")]
+    c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Быстро устаёт"}, headers=h)
+    valid_conversation(claude.requests[-1]["messages"])
 
 
 def test_verdict_first_then_the_explanation(world):
@@ -483,3 +487,60 @@ def test_mock_login_only_when_switched_on(world, models, tmp_path):
         again = c.post("/v1/auth/mock").json()
         assert first["user"]["phone"] == "+77777777777" and first["user"]["id"] == again["user"]["id"]
         assert c.get("/v1/me", headers={"Authorization": f"Bearer {again['token']}"}).status_code == 200
+
+
+def test_files_straight_into_the_chat(world):
+    """Paperclip: files come into the chat without the card; Claude finds out whose they are and analyses them with analyze_files."""
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": date.today().year - 6, "birth_month": 3},
+                    headers=h).json()
+    claude.script = [text("Чьи это записи?")]
+    files = [("files", ("alia_AV.wav", wav(heart(seed=1)), "audio/wav")), ("files", ("rec2.wav", wav(heart(seed=2)), "audio/wav")),
+             ("files", ("notes.txt", b"not audio", "text/plain"))]
+    r = c.post(f"/v1/chats/{chat['id']}/files", data={"text": "Вот записи"}, files=files, headers=h).json()["messages"]
+    assert [(m["role"], m["kind"]) for m in r] == [("user", "files"), ("assistant", "text")]
+    sent = r[0]["data"]["files"]
+    assert [f["point"] for f in sent] == ["AV", None, None]
+    assert sent[0]["problem"] is None and sent[2]["problem"] == "это не WAV и не FLAC"
+    note = claude.requests[-1]["messages"][-1]
+    assert note["role"] == "system" and sent[0]["file_id"] in note["content"] and "notes.txt" in note["content"]
+
+    good = [{"file_id": f["file_id"], "site": f["point"] or "unknown"} for f in sent[:2]]
+    plan = {"person_id": person["id"], "urgency": "routine", "specialist": "pediatrician", "tests": [], "summary": "Планово."}
+    claude.script = [call("analyze_files", {"person_id": person["id"], "files": good, "symptoms": []}),
+                     call("give_plan", plan, n=1), text("Вот что показали записи Алии.")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Это Алия"}, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["text", "analysis", "text", "plan"]
+    assert r[1]["data"]["person"] == "Алия"
+    assert not any(upload.iterdir()) if (upload := world.tmp / "uploads" / chat["id"]).exists() else True     # analysed files are gone
+    claude.script = [call("analyze_files", {"person_id": person["id"], "files": good, "symptoms": []}), text("Эти файлы уже проверены.")]
+    c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Ещё раз"}, headers=h)
+    answer = json.loads(claude.requests[-1]["messages"][-1]["content"][0]["content"])
+    assert answer["analyzed"] is False                                                  # a file is analysed once
+    valid_conversation(claude.requests[-1]["messages"])
+    assert c.get("/v1/chats", headers=h).json()[0]["title"] == "Алия: проверка"
+
+
+def test_tool_schemas_follow_the_api_rules():
+    """The real API refused a nullable enum ({"type": ["string", "null"], "enum": [...]}) and the whole chat went silent; the fake
+    Claude in the other tests cannot see that. Every enum must be of one plain type, every object must forbid extra keys."""
+    from heartapi.assistant import TOOLS
+
+    def walk(node, where):
+        if isinstance(node, dict):
+            if "enum" in node:
+                assert isinstance(node.get("type"), str), f"{where}: enum with type {node.get('type')}"
+                assert None not in node["enum"], f"{where}: null in enum"
+            if node.get("type") == "object":
+                assert node.get("additionalProperties") is False, f"{where}: extra keys allowed"
+                assert set(node.get("required", [])) == set(node.get("properties", {})), f"{where}: strict tools need every key required"
+            for k, v in node.items():
+                walk(v, f"{where}.{k}")
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, f"{where}[{i}]")
+
+    for t in TOOLS:
+        walk(t["input_schema"], t["name"])

@@ -96,6 +96,15 @@ public actor MockServer: Transport {
             guard r.path.contains("explain=later") else { return ok(NewMessages(messages: all)) }
             explanations[p[2]] = Array(all.dropFirst(2))          // the verdict now, the assistant's words on /explain
             return ok(NewMessages(messages: Array(all.prefix(2))))
+        case ("POST", "chats", 4) where p[3] == "files":
+            let form = r.body.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let names = form.components(separatedBy: "filename=\"").dropFirst().compactMap { $0.components(separatedBy: "\"").first }
+            let files = names.map { SentFiles.File(fileId: UUID().uuidString, name: $0, seconds: 22, point: Texts.site(fromFileName: $0), problem: nil) }
+            let out = [msg(p[2], "user", .files, nil, data: SentFiles(files: files)),
+                       msg(p[2], "assistant", .text, "Записи получены. Чьи они?"),
+                       msg(p[2], "assistant", .choices, nil, data: Choices(options: people.map(\.name) + ["Добавить"], multiple: false))]
+            append(out, to: p[2])
+            return ok(NewMessages(messages: out))
         case ("POST", "chats", 4) where p[3] == "explain":
             defer { explanations[p[2]] = nil }
             return ok(NewMessages(messages: explanations[p[2]] ?? []))

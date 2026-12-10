@@ -167,6 +167,25 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(chat.notice?.text.contains("не поместились"), true)
     }
 
+    func testPaperclipSendsFilesIntoTheChat() async throws {
+        let app = app()
+        let chat = app.chat
+        await chat.startNew()
+        chat.addToOutbox([("test1_AV.wav", WAV.make(seconds: 20)), ("notes.txt", Data("hello".utf8)), ("short.wav", WAV.make(seconds: 2))])
+        XCTAssertEqual(chat.outbox.map(\.name), ["test1_AV.wav"])        // the unusable ones are not added, and say why
+        XCTAssertEqual(chat.notice?.text.contains("notes.txt"), true)
+        XCTAssertTrue(chat.canSend)                                         // files alone can be sent
+        await chat.sendDraft()
+        XCTAssertTrue(chat.outbox.isEmpty)
+        let sent = try XCTUnwrap(chat.messages.compactMap(\.sentFiles).last)
+        XCTAssertEqual(sent.files.first?.point, .AV)
+        XCTAssertNotNil(chat.openChoices)                                   // the assistant asks whose they are
+        chat.addToOutbox((0..<5).map { ("f\($0).wav", WAV.make(seconds: 20)) })
+        XCTAssertEqual(chat.outbox.count, 4)
+        chat.removeFromOutbox(chat.outbox[0].id)
+        XCTAssertEqual(chat.outbox.count, 3)
+    }
+
     func testChatThatDidNotOpenCanBeRetried() async {
         let chat = ChatModel(api: API(transport: QueueTransport([]), tokens: MemoryTokenStore("t")))
         await chat.startNew()

@@ -2,7 +2,9 @@
 import asyncio
 import io
 import json
+import re
 import shutil
+import uuid
 from datetime import date
 
 import soundfile as sf
@@ -15,7 +17,7 @@ from cardio.config import SAMPLE_RATE
 
 from .analysis import MAX_BYTES, MAX_FILES, Refusal, overall, parse_list
 from . import clinical
-from .assistant import Item, Turn, results_message, today_message, urgent_codes
+from .assistant import Item, Turn, files_message, results_message, today_message, urgent_codes
 from .auth import current_user, db, user_out
 from .db import Chat, Message, Person, Result, User, audit, now
 from .people import RELATIONS, age_words, model_for, person_age, public, validate
@@ -204,8 +206,9 @@ class ChatTools:
     def __init__(self, request: Request, user: User, chat_id: str):
         self.request, self.user, self.chat_id = request, user, chat_id
 
-    async def __call__(self, name: str, args: dict) -> tuple[dict, Item | None]:
-        return getattr(self, name)(**args)
+    async def __call__(self, name: str, args: dict) -> tuple[dict, Item | list[Item] | None]:
+        out = getattr(self, name)(**args)
+        return await out if asyncio.iscoroutine(out) else out
 
     def list_people(self):
         with db(self.request).session() as s:
@@ -229,11 +232,13 @@ class ChatTools:
                 u.name = u.name or name.strip()
             return {"saved": True, "person": public(p)}, Item("person", data=public(p))
 
-    def show_choices(self, options, multiple):
+    def show_choices(self, options, multiple, question=""):
         options = list(dict.fromkeys(o.strip()[:60] for o in options if o.strip()))
         if len(options) > 8:                     # too many to read; keep the way out ("Ничего из этого") which is written last
             options = options[:7] + options[-1:]
-        return {"shown": True, "note": "end your turn now"}, Item("choices", data={"options": options, "multiple": multiple})
+        choices = Item("choices", data={"options": options, "multiple": multiple})
+        # the question is shown above its buttons always: the turn ends at the buttons, so words written after them would be lost
+        return {"shown": True}, ([Item("text", question.strip())] if question.strip() else []) + [choices]
 
     def report_symptoms(self, symptoms, risk_factors, summary):
         urgent = urgent_codes(symptoms)
@@ -293,6 +298,41 @@ class ChatTools:
                         Item("urgent", data={"reasons": urgent}) if first else None)
             card = open_request(s, self.chat_id, p, sorted(set(symptoms) | set((s.get(Chat, self.chat_id).anamnesis or {}).get("symptoms", []))))
         return {"shown": True, "model": m["model"], "reliability": m.get("reliability")}, Item("record_request", data=card)
+
+    async def analyze_files(self, person_id, files, symptoms):
+        """Recordings sent straight into the chat: the same analysis as the card's, for the person Claude names."""
+        folder = upload_dir(self.request, self.chat_id)
+        paths = []
+        for f in files:
+            fid = f["file_id"]
+            if not fid.isalnum() or not (folder / fid).is_file():
+                return {"analyzed": False, "reason": f"file {fid} is not here (already analysed, or had a problem)"}, None
+            paths.append(folder / fid)
+        if not paths:
+            return {"analyzed": False, "reason": "no files given"}, None
+        urgent = urgent_codes(symptoms)
+        with db(self.request).session() as s:
+            p = s.get(Person, person_id)
+            if p is None or p.user_id != self.user.id:
+                return {"analyzed": False, "reason": "no such person_id; call list_people"}, None
+            if model_for(person_age(p))["branch"] is None:
+                return {"analyzed": False, "reason": "younger than 3 months: the check is not done"}, None
+            if urgent:
+                c = s.get(Chat, self.chat_id)
+                first, c.urgent_shown = not c.urgent_shown, True
+                return ({"analyzed": False, "urgent": True, "reasons": urgent, "note": "emergency card shown; do not analyse now"},
+                        Item("urgent", data={"reasons": urgent}) if first else None)
+        sites = [f["site"] for f in files]
+        sites = [Site(x) for x in sites] if all(x in Site.__members__ for x in sites) else []
+        try:
+            done = await analyse_and_store(self.request, self.user, self.chat_id, person_id, [x.read_bytes() for x in paths], sites, symptoms)
+        except Refusal as e:
+            return {"analyzed": False, "reason": e.message}, None
+        for x in paths:
+            x.unlink(missing_ok=True)
+        items = ([Item("urgent", data={"reasons": done["urgent"]})] if done["urgent_new"] else []) + [Item("analysis", data=done["card"])]
+        return {"analyzed": True, "result": done["for_claude"],
+                "note": "the verdict card is shown; now follow step 7 of your instructions"}, items
 
     def list_results(self, person_id):
         with db(self.request).session() as s:
@@ -434,6 +474,117 @@ async def check(chat_id: str, body: Check, request: Request, user: User = Depend
                                              "Прикрепите записи стетоскопа: лучше все четыре точки, по 20–30 секунд в тишине. Хватит и одной.")}
 
 
+SITE_ALIASES = {"AV": "AV", "PV": "PV", "TV": "TV", "MV": "MV", "RUSB": "AV", "LUSB": "PV", "LLSB": "TV", "APEX": "MV"}
+
+
+def guess_site(name: str) -> str | None:
+    """The point written in a file name: "50001_AV.wav", "test1_MV.wav", "1005263204_APEX_PCG.wav"."""
+    stem = name.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0].upper()
+    for token in reversed(re.split(r"[^0-9A-ZА-ЯЁ]+", stem)):
+        if token in SITE_ALIASES:
+            return SITE_ALIASES[token]
+    return None
+
+
+def upload_dir(request: Request, chat_id: str):
+    return request.app.state.settings.data_dir / "uploads" / chat_id
+
+
+def describe(data: bytes) -> dict:
+    """What can be said about a file before the analysis: length, rate, or why it will not do."""
+    if len(data) > MAX_BYTES:
+        return {"seconds": None, "problem": "файл больше 12 МБ"}
+    try:
+        info = sf.info(io.BytesIO(data))
+    except Exception:
+        return {"seconds": None, "problem": "это не WAV и не FLAC"}
+    problem = ("частота записи ниже 2000 Гц" if info.samplerate < 2000 else "короче 5 секунд" if info.duration < 5
+               else "длиннее 2 минут" if info.duration > 120 else None)
+    return {"seconds": round(info.duration, 1), "problem": problem}
+
+
+async def analyse_and_store(request: Request, user: User, chat_id: str, person_id: str, data: list[bytes], sites: list[Site],
+                            symptoms: list[str]) -> dict:
+    """The models listen, the result is stored with what the person told, the chat gets its verdict. Shared by the card and by files
+    sent straight into the chat."""
+    st = request.app.state
+    with st.db.session() as s:
+        if not st.db.setting(s, "analyses_enabled"):
+            raise Refusal(503, "analyses_paused", "Проверки временно приостановлены. Попробуйте позже.")
+        c = own_chat(s, user, chat_id)
+        p = own_person(s, user, person_id)
+        months, name = person_age(p), p.name
+        told = c.anamnesis or {}
+        said = sorted(set(symptoms) | set(told.get("symptoms", [])))
+        anamnesis = {"symptoms": said, "risk_factors": told.get("risk_factors", []), "summary": told.get("summary", "")}
+    if len(data) > MAX_FILES:
+        raise Refusal(422, "file_count", f"Нужно от 1 до {MAX_FILES} записей.")
+    outcome = await st.analyzer.run(months, data, sites, [Symptom(x) for x in said])
+    a = outcome.analysis
+    verdict = overall(a)
+    with st.db.session() as s:
+        u = s.get(User, user.id)
+        r = Result(user_id=user.id, chat_id=chat_id, person_id=person_id, person_name=name, branch=a.branch.value, verdict=verdict,
+                   analysis=json.loads(a.model_dump_json()), envelopes=outcome.envelopes, audio=u.keep_audio, seconds=a.seconds,
+                   anamnesis=anamnesis)
+        s.add(r)
+        s.flush()
+        if u.keep_audio:
+            folder = st.settings.data_dir / "audio" / r.id
+            folder.mkdir(parents=True, exist_ok=True)
+            for i, d in enumerate(outcome.decoded):
+                sf.write(folder / f"{i}.wav", d.signal, SAMPLE_RATE, subtype="PCM_16")
+        c = own_chat(s, user, chat_id)
+        c.person_id = person_id
+        c.pending, c.verdict, c.updated_at = None, verdict, now()
+        c.anamnesis = None                 # it went with the result; the next check in this chat starts its own
+        if not c.title or c.title.startswith("Проверка по записям"):
+            c.title = f"{name}: проверка"
+        urgent = [x.value for x in a.urgent_reasons]
+        urgent_new = a.urgent and not c.urgent_shown
+        if urgent_new:
+            c.urgent_shown = True
+        done = {"analysis": a, "verdict": verdict, "card": card(r), "urgent": urgent, "urgent_new": urgent_new, "name": name,
+                "for_claude": {"person": name, "person_id": person_id, "age": age_words(months), **brief(a), "told": anamnesis}}
+        audit(s, "app", "analysis", branch=a.branch.value, verdict=verdict, seconds=a.seconds)
+    return done
+
+
+@router.post("/chats/{chat_id}/files")
+async def send_files(chat_id: str, request: Request, files: list[UploadFile] = File(...), text: str = Form(""),
+                     user: User = Depends(current_user)):
+    """Recordings sent straight into the chat with the paperclip. They wait in the chat; Claude finds out whose they are and which
+    point each is, then analyses them with analyze_files."""
+    if not 1 <= len(files) <= MAX_FILES:
+        raise Refusal(422, "file_count", f"Можно отправить от 1 до {MAX_FILES} записей за раз.")
+    folder = upload_dir(request, chat_id)
+    with db(request).session() as s:
+        c = own_chat(s, user, chat_id)
+        first = not any(m.llm for m in c.messages)
+    sent = []
+    for f in files:
+        data = await f.read(MAX_BYTES + 1)
+        name = (f.filename or "запись")[:80]
+        meta = {"file_id": uuid.uuid4().hex[:12], "name": name, **describe(data), "point": guess_site(name)}
+        if meta["problem"] is None:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / meta["file_id"]).write_bytes(data)
+        sent.append(meta)
+    said = text.strip()[:2000] or "Отправляю записи стетоскопа."
+    note = files_message(sent)
+    new = [{"role": "user", "content": said}, {"role": "system", "content": (opening(user)["content"] + "\n" if first else "") + note}]
+    with db(request).session() as s:
+        c = own_chat(s, user, chat_id)
+        mine = Message(chat_id=c.id, role="user", kind="files", text=text.strip()[:2000] or None, data={"files": sent}, llm=new)
+        s.add(mine)
+        if not c.title:
+            c.title = "Проверка по записям"
+        c.updated_at = now()
+        s.flush()
+        out = message_out(mine)
+    return {"messages": [out, *await run_turn(request, user, chat_id, new)]}
+
+
 @router.post("/chats/{chat_id}/recordings")
 async def recordings(chat_id: str, request: Request, files: list[UploadFile] = File(...), sites: str = Form(""),
                      explain: str = "now", user: User = Depends(current_user)):
@@ -446,47 +597,26 @@ async def recordings(chat_id: str, request: Request, files: list[UploadFile] = F
         c = own_chat(s, user, chat_id)
         if not c.pending:
             raise Refusal(409, "no_request", "Сначала выберите, кого проверяем.")
-        p = own_person(s, user, c.pending["person_id"])
-        months, name, symptoms = person_age(p), p.name, [Symptom(x) for x in c.pending["symptoms"]]
-        told = c.anamnesis or {}
-        anamnesis = {"symptoms": sorted({x.value for x in symptoms} | set(told.get("symptoms", []))),
-                     "risk_factors": told.get("risk_factors", []), "summary": told.get("summary", "")}
+        person_id, symptoms = c.pending["person_id"], list(c.pending["symptoms"])
     site_values = parse_list(sites, Site, "sites")
     if len(files) > MAX_FILES:
         raise Refusal(422, "file_count", f"Нужно от 1 до {MAX_FILES} записей.")
     data = [await f.read(MAX_BYTES + 1) for f in files]
-    outcome = await st.analyzer.run(months, data, site_values, symptoms)
-    a = outcome.analysis
-    verdict = overall(a)
-
+    done = await analyse_and_store(request, user, chat_id, person_id, data, site_values, symptoms)
+    a, verdict = done["analysis"], done["verdict"]
     with st.db.session() as s:
-        u = s.get(User, user.id)
-        r = Result(user_id=user.id, chat_id=chat_id, person_id=p.id, person_name=name, branch=a.branch.value, verdict=verdict,
-                   analysis=json.loads(a.model_dump_json()), envelopes=outcome.envelopes, audio=u.keep_audio, seconds=a.seconds,
-                   anamnesis=anamnesis)
-        s.add(r)
-        s.flush()
-        if u.keep_audio:
-            folder = st.settings.data_dir / "audio" / r.id
-            folder.mkdir(parents=True, exist_ok=True)
-            for i, d in enumerate(outcome.decoded):
-                sf.write(folder / f"{i}.wav", d.signal, SAMPLE_RATE, subtype="PCM_16")
         c = own_chat(s, user, chat_id)
-        c.pending, c.verdict, c.updated_at = None, verdict, now()
-        c.anamnesis = None                 # it went with the result; the next check in this chat starts its own
         said = "Отправлены записи: " + (", ".join(SITE_NAMES[x.value] for x in site_values) if site_values else str(len(files)))
-        new = [{"role": "user", "content": said}, {"role": "system", "content": results_message({"person": name, "person_id": p.id, "age": age_words(months), **brief(a), "told": anamnesis})}]
+        new = [{"role": "user", "content": said}, {"role": "system", "content": results_message(done["for_claude"])}]
         rows = [Message(chat_id=c.id, role="user", kind="recordings", text=said,
                         data={"files": [{"site": rec.site.value if rec.site else None, "duration_s": rec.duration_s,
                                          "quality": [q.value for q in rec.quality], "used": rec.used} for rec in a.recordings]}, llm=new),
-                Message(chat_id=c.id, role="assistant", kind="analysis", data=card(r))]
-        if a.urgent and not c.urgent_shown:
-            c.urgent_shown = True
-            rows.insert(1, Message(chat_id=c.id, role="assistant", kind="urgent", data={"reasons": [x.value for x in a.urgent_reasons]}))
+                Message(chat_id=c.id, role="assistant", kind="analysis", data=done["card"])]
+        if done["urgent_new"]:
+            rows.insert(1, Message(chat_id=c.id, role="assistant", kind="urgent", data={"reasons": done["urgent"]}))
         s.add_all(rows)
         s.flush()
         out = [message_out(m) for m in rows]
-        audit(s, "app", "analysis", branch=a.branch.value, verdict=verdict, seconds=a.seconds)
     if explain == "later":
         return {"messages": out, "explain": True}
     return {"messages": out + await run_turn(request, user, chat_id, new, fallback=FALLBACK_EXPLAIN[verdict])}

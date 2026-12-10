@@ -81,7 +81,7 @@ public struct ChatDetail: Codable, Equatable, Sendable {
 
 public struct Message: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case text, choices, person, recordRequest = "record_request", recordings, analysis, urgent, plan, notice
+        case text, choices, person, recordRequest = "record_request", recordings, files, analysis, urgent, plan, notice
         case unknown
         public init(from decoder: Decoder) throws {
             self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
@@ -112,6 +112,19 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public var card: ResultCard? { kind == .analysis ? data?.decode(ResultCard.self) : nil }
     public var urgent: Urgent? { kind == .urgent ? data?.decode(Urgent.self) : nil }
     public var plan: Plan? { kind == .plan ? data?.decode(Plan.self) : nil }
+    public var sentFiles: SentFiles? { kind == .files ? data?.decode(SentFiles.self) : nil }
+}
+
+/// Recordings sent straight into the chat with the paperclip; the assistant asks whose they are and which point each is.
+public struct SentFiles: Codable, Equatable, Sendable {
+    public struct File: Codable, Equatable, Sendable {
+        public var fileId: String
+        public var name: String
+        public var seconds: Double?
+        public var point: Site?
+        public var problem: String?
+    }
+    public var files: [File]
 }
 
 /// What to do next: how soon, whom to see, which tests and why. Proposed by the assistant, raised by the server's safety rules to what

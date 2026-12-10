@@ -7,8 +7,8 @@ import UniformTypeIdentifiers
 @MainActor @Observable
 final class Router {
     enum Route: Hashable { case profile, about, result(String), report(String), legal(String) }
-    /// Files for the open request: one point, or several at once (each finds its point by name).
-    enum Import: Equatable { case site(Site), any }
+    /// Files for the open request (one point, or several at once, each finding its point by name), or straight into the chat.
+    enum Import: Equatable { case site(Site), any, chat }
     var path: [Route] = []
     var drawer = false
     var howTo = false
@@ -103,20 +103,25 @@ struct ChatScreen: View {
             Footer(typing: $typing)
         }
         .background(Palette.paper.ignoresSafeArea())
+        // Any file can be picked: a recording that iOS does not label as audio (a download, a stethoscope app's export) must not
+        // be greyed out. Whether it is WAV or FLAC is checked after picking, with a message the person understands.
         .fileImporter(isPresented: Binding(get: { router.importing != nil }, set: { if !$0 { router.importing = nil } }),
-                      allowedContentTypes: [.wav, UTType(filenameExtension: "flac") ?? .audio, .audio],
-                      allowsMultipleSelection: router.importing == .any) { result in
+                      allowedContentTypes: [.item],
+                      allowsMultipleSelection: router.importing == .any || router.importing == .chat) { result in
             let target = router.lastImport
             router.importing = nil
             guard case .success(let urls) = result else { return }
-            let files = urls.compactMap { url -> (name: String, data: Data)? in
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                return (try? Data(contentsOf: url)).map { (url.lastPathComponent, $0) }
+            let files = urls.compactMap(FileReading.read)
+            if files.count < urls.count {
+                let n = urls.count - files.count
+                chat.notice = ChatModel.Notice(text: "Не удалось открыть \(n) \(Texts.plural(n, "файл", "файла", "файлов")). Если он в iCloud, "
+                                               + "сначала скачайте его в «Файлах» и попробуйте ещё раз.", howTo: true)
             }
             if case .site(let site) = target, let f = files.first {
                 chat.attach(site, fileName: f.name, data: f.data)
-            } else {
+            } else if target == .chat {
+                chat.addToOutbox(files)
+            } else if !files.isEmpty {
                 chat.attach(files: files)
             }
         }
@@ -193,13 +198,12 @@ private struct Footer: View {
                     .padding(.horizontal, 20)
                 }
             }
+            if !chat.outbox.isEmpty { Outbox() }
             HStack(spacing: 4) {
-                if chat.activeRequest != nil {
-                    IconButton(symbol: "paperclip", label: "Прикрепить записи", action: { typing.wrappedValue = false; router.pick(.any) })
-                } else {
-                    IconButton(symbol: "questionmark.circle", label: "Как записать сердце", action: { router.howTo = true })
-                }
-                TextField(chat.activeRequest != nil ? "Вопрос о записи" : "Сообщение", text: $chat.draft, axis: .vertical)
+                // always here: recordings can be sent straight into the chat, the assistant asks whose they are and which point
+                IconButton(symbol: "paperclip", label: "Прикрепить записи", action: { typing.wrappedValue = false; router.pick(.chat) })
+                TextField(!chat.outbox.isEmpty ? "Чьи записи, из какой точки…" : chat.activeRequest != nil ? "Вопрос о записи" : "Сообщение",
+                          text: $chat.draft, axis: .vertical)
                     .font(Typo.sans(16)).lineLimit(1...5).focused(typing)
                     .padding(.vertical, 10)
                 Button { Task { await chat.sendDraft() } } label: {
@@ -215,11 +219,43 @@ private struct Footer: View {
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
         .animation(.easeOut(duration: 0.2), value: chat.notice)
+        .animation(.easeOut(duration: 0.2), value: chat.outbox)
     }
 
     private func suggestion(_ s: String) async {
         if s == "Насколько это точно?" { router.path.append(.about); return }
         await app.chat.send(s)
+    }
+}
+
+/// Files picked with the paperclip, waiting to go with the next message; each can be taken back.
+private struct Outbox: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(app.chat.outbox) { f in
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.brand)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(f.name).font(Typo.sans(13, .medium)).lineLimit(1).truncationMode(.middle)
+                            Text(Texts.seconds(f.info?.seconds ?? 0)).font(Typo.mono(11)).foregroundStyle(Palette.ink3)
+                        }
+                        Button { app.chat.removeFromOutbox(f.id) } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Palette.ink3).frame(width: 32, height: 36)
+                        }
+                        .accessibilityLabel("Убрать \(f.name)")
+                    }
+                    .padding(.leading, 12)
+                    .frame(maxWidth: 220)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.ink4))
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
@@ -256,6 +292,8 @@ struct MessageView: View {
             Mine(text: m.text ?? "")
         case .recordings:
             Mine(text: m.text ?? "Записи отправлены", icon: "paperclip")
+        case .files:
+            SentFilesView(text: m.text, files: m.sentFiles?.files ?? [])
         case .text:
             AIRow { RichText(text: m.text ?? "") }
         case .choices:
@@ -293,6 +331,48 @@ private struct Mine: View {
                                                                    topTrailingRadius: 20, style: .continuous))
             .textSelection(.enabled)
         }
+    }
+}
+
+/// Recordings sent with the paperclip, as the person's own message: the files, the text typed with them.
+private struct SentFilesView: View {
+    let text: String?
+    let files: [SentFiles.File]
+
+    /// "30 с · Аортальная", or what is wrong with the file. A plain function: one long expression is slow for the type checker.
+    static func line(_ f: SentFiles.File) -> String {
+        if let problem = f.problem { return problem }
+        var parts: [String] = []
+        if let seconds = f.seconds { parts.append(Texts.seconds(seconds)) }
+        if let point = f.point { parts.append(Texts.siteName(point)) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 48)
+            VStack(alignment: .trailing, spacing: 6) {
+                ForEach(files, id: \.fileId) { f in
+                    HStack(spacing: 8) {
+                        Image(systemName: f.problem == nil ? "waveform" : "exclamationmark.triangle")
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(f.problem == nil ? Palette.brand : Palette.signs)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(f.name).font(Typo.sans(14, .medium)).lineLimit(1).truncationMode(.middle)
+                            Text(Self.line(f))
+                                .font(Typo.sans(12)).foregroundStyle(f.problem == nil ? Palette.ink3 : Palette.signs)
+                        }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Palette.paper2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                if let text, !text.isEmpty {
+                    Text(text).font(Typo.body).padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Palette.paper2, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6,
+                                                                               topTrailingRadius: 20, style: .continuous))
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -390,5 +470,22 @@ struct FlowLayout: Layout {
             rows[rows.count - 1].height = max(rows[rows.count - 1].height, s.height)
         }
         return rows
+    }
+}
+
+
+/// Reading a picked file: inside its security scope and through a file coordinator, so a file that lives in iCloud is downloaded
+/// first instead of silently giving nothing.
+enum FileReading {
+    static func read(_ url: URL) -> (name: String, data: Data)? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var data: Data?
+        var error: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { real in
+            data = try? Data(contentsOf: real)
+        }
+        if data == nil { data = try? Data(contentsOf: url) }
+        return data.map { (url.lastPathComponent, $0) }
     }
 }

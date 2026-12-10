@@ -17,6 +17,13 @@ public final class ChatModel {
         public var howTo: Bool = false        // offer "Как записать"
         public var offline: Bool = false
         public var retry: Bool = false        // offer "Повторить": the chat itself did not open
+
+        public init(text: String, howTo: Bool = false, offline: Bool = false, retry: Bool = false) {
+            self.text = text
+            self.howTo = howTo
+            self.offline = offline
+            self.retry = retry
+        }
     }
 
     public private(set) var chatId: String?
@@ -28,6 +35,7 @@ public final class ChatModel {
     public private(set) var attachments: [Site: Attachment] = [:]
     public private(set) var attachProblems: [Site: AudioInfo.Problem] = [:]
     public private(set) var picked: [String] = []           // chosen options of the open multiple-choice question
+    public private(set) var outbox: [OutgoingFile] = []     // files under the input, sent with the next message
 
     public var onUnauthorized: () -> Void = {}
     public var onChanged: () -> Void = {}                   // history needs a refresh
@@ -43,6 +51,7 @@ public final class ChatModel {
         busy = nil
         notice = nil
         draft = ""
+        outbox = []
         clearAttachments()
     }
 
@@ -80,13 +89,49 @@ public final class ChatModel {
 
     // ---------- talking
 
-    public var canSend: Bool { busy == nil && chatId != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    public var canSend: Bool {
+        busy == nil && chatId != nil && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !outbox.isEmpty)
+    }
 
     public func sendDraft() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !outbox.isEmpty { await sendFiles(text); return }
         guard !text.isEmpty else { return }
         draft = ""
         await send(text)
+    }
+
+    // ---------- files straight into the chat (the paperclip)
+
+    /// Files picked with the paperclip wait under the input. A file that is surely not usable is not added: the reason is shown.
+    public func addToOutbox(_ files: [(name: String, data: Data)]) {
+        var problems: [String] = []
+        for f in files {
+            guard outbox.count < 4 else { problems.append("за раз можно отправить до 4 записей"); break }
+            let (info, problem) = AudioInfo.check(f.data)
+            if let problem { problems.append("\(f.name): \(problem.text)"); continue }
+            outbox.append(OutgoingFile(name: f.name, data: f.data, info: info))
+        }
+        if !problems.isEmpty { notice = Notice(text: problems.joined(separator: "\n"), howTo: true) }
+    }
+
+    public func removeFromOutbox(_ id: UUID) { outbox.removeAll { $0.id == id } }
+
+    private func sendFiles(_ text: String) async {
+        guard let id = chatId, busy == nil, !outbox.isEmpty else { return }
+        let files = outbox
+        busy = .sending
+        defer { busy = nil }
+        do {
+            let new = try await api.sendFiles(files, text: text, in: id)
+            messages.append(contentsOf: new)
+            outbox = []
+            draft = ""
+            await refreshPending()
+            onChanged()
+        } catch {
+            fail(error)                               // the files and the text stay where they were
+        }
     }
 
     public func send(_ text: String) async {
