@@ -119,6 +119,8 @@ class Analysis(BaseModel):
     recordings: list[Recording]
     child: ChildResult | None = None
     adult: AdultResult | None = None
+    heard: dict | None = Field(default=None, description="children: beats found, pulse, beat-to-beat variation, the murmur's loudness "
+                                                         "(probability of Levine III/VI and above); cardio.auscultation")
     seconds: float
 
 

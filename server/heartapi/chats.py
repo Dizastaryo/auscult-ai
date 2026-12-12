@@ -469,6 +469,12 @@ def brief(a: Analysis) -> dict:
     if a.child:
         out["child"] = {"verdict": a.child.verdict.value, "murmur_heard": a.child.murmur_probability >= 0.5,
                         "resembles": a.child.defect.code if a.child.defect else None}
+        h = a.heard or {}
+        if h.get("pulse_bpm"):
+            out["child"]["pulse_bpm"] = round(h["pulse_bpm"])
+        loud = h.get("murmur_loud_probability")
+        if a.child.murmur_probability >= 0.5 and loud is not None:
+            out["child"]["murmur_loudness"] = "loud (Levine III/VI or more)" if loud >= 0.5 else "soft (Levine I-II/VI)"
     if a.adult:
         out["adult"] = {"pumping_function": a.adult.pump.verdict.value, "rhythm": a.adult.rhythm.verdict,
                         "pulse_bpm": round(a.adult.pulse.bpm) if a.adult.pulse.bpm else None, "pulse_flag": a.adult.pulse.flag}

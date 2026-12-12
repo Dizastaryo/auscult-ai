@@ -677,3 +677,19 @@ def test_kazakh_interface(world):
     assert "interface language is Kazakh" in claude.requests[-1]["messages"][1]["content"]
     ru = {k: v for k, v in h.items() if k != "Accept-Language"}
     assert c.get("/v1/people", headers=ru).json()[0]["age"] == "6 лет"              # the same person, in Russian for a Russian interface
+
+
+def test_the_assistant_hears_the_murmurs_loudness_only_with_a_murmur():
+    """chats.brief: pulse and the murmur's loudness reach the assistant; loudness only when the murmur was heard."""
+    from datetime import datetime, timezone
+    from heartapi.chats import brief
+    from heartapi.schemas import Analysis, ChildResult, Reliability, Zone
+    def analysis(murmur, loud):
+        return Analysis(id="x", created_at=datetime.now(timezone.utc), models={}, branch="child", age_years=6.0,
+                        reliability=Reliability.normal, urgent=False, urgent_reasons=[], recordings=[], seconds=1.0,
+                        child=ChildResult(verdict=Zone.signs, score=0.9, murmur_probability=murmur, unreadable_probability=0.0, defect=None),
+                        heard={"beats": 100, "pulse_bpm": 104.6, "rr_cv": 0.05, "murmur_loud_probability": loud})
+    b = brief(analysis(0.9, 0.8))
+    assert b["child"]["pulse_bpm"] == 105 and b["child"]["murmur_loudness"].startswith("loud")
+    assert brief(analysis(0.9, 0.2))["child"]["murmur_loudness"].startswith("soft")
+    assert "murmur_loudness" not in brief(analysis(0.2, 0.8))["child"]          # no murmur heard: nothing to describe

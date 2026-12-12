@@ -39,12 +39,28 @@ def measure(item) -> dict:
     murmur = None
     if mode == "truth":
         states = sg.circor_labels(Path(wav).with_suffix(".tsv"), n)
+    elif mode == "lr":
+        states = sg.decode(posts[:n])                                  # the logistic baseline's out-of-fold posteriors
     else:
         post = posts
         murmur = post[:, 4].astype(np.float32) if post.shape[1] > 4 else None
         states = sg.decode(post[:, :4].astype(np.float64))
     d = mm.describe_recording(x, states, murmur)
     return {"rec_id": rec_id, **({k: v for k, v in zip(mm.NAMES, d.vector())} if d else {}), "beats": d.beats if d else 0}
+
+
+def baseline_posteriors(root: Path, wanted: set, workers: int) -> dict:
+    """The logistic baseline's posteriors for the wanted recordings, each from a model fit on the other folds (as it will work: never
+    on the recording's own labels)."""
+    from .segment_eval import circor_items, features, fit
+    items = circor_items(root)
+    data = features(items, workers)
+    out = {}
+    for k in sorted(items.fold.unique()):
+        model, _ = fit(data, items.rec_id[items.fold != k])
+        for r in items.rec_id[(items.fold == k) & items.rec_id.isin(wanted)]:
+            out[r] = model.predict_proba(data[r][0].astype(np.float32))
+    return out
 
 
 def loudest(group: pd.DataFrame) -> pd.Series:
@@ -133,7 +149,7 @@ def with_normal_class(per_patient: pd.DataFrame, patients: pd.DataFrame, detecto
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=Path("data"))
-    ap.add_argument("--states", choices=("truth", "net"), default="truth")
+    ap.add_argument("--states", choices=("truth", "lr", "net"), default="truth")
     ap.add_argument("--net", type=Path, help="segment_net output folder with fold*/oof.npz")
     ap.add_argument("--out", type=Path, default=Path("runs/murmur"))
     ap.add_argument("--workers", type=int, default=4)
@@ -147,6 +163,8 @@ def main() -> None:
     present = set(patients.index[patients.Murmur == "Present"])
     rec = rec[rec.patient.isin(present)]
     posts = {}
+    if a.states == "lr":
+        posts = baseline_posteriors(a.root, set(rec.rec_id), a.workers)
     if a.states == "net":
         for f in sorted(a.net.glob("fold*/oof.npz")):
             with np.load(f) as z:

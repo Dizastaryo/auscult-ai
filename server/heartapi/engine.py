@@ -245,15 +245,17 @@ class Engine:
     children: Children | None
     rhythm: RhythmModel | None
     pump: PumpModel | None
+    auscultation: object | None = None        # cardio.auscultation: beats, pulse and the murmur's loudness
 
     @classmethod
     def load(cls, models_dir: Path, networks: int | None = None) -> "Engine":
+        from cardio.auscultation import Auscultation
         torch.set_grad_enabled(False)
         return cls(Children.load(models_dir / "children", networks), RhythmModel.load(models_dir / "adults" / "rhythm"),
-                   PumpModel.load(models_dir / "adults" / "pump"))
+                   PumpModel.load(models_dir / "adults" / "pump"), Auscultation.load(models_dir / "auscultation"))
 
     def versions(self) -> dict[str, str]:
-        parts = {"children": self.children, "adult_rhythm": self.rhythm, "adult_pump": self.pump}
+        parts = {"children": self.children, "adult_rhythm": self.rhythm, "adult_pump": self.pump, "auscultation": self.auscultation}
         return {k: v.name for k, v in parts.items() if v is not None}
 
     def child(self, signals) -> tuple[ChildResult, dict[str, list[float]]]:

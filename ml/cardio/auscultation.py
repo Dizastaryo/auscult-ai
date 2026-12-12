@@ -1,0 +1,109 @@
+"""What a doctor hears beyond "signs or not", for the server: the beats of each recording (pulse, how regular) and, when a child has a
+murmur, how loud it is against the heart tones. Loudness is the description that holds up out of fold (Levine III/VI and above against
+I-II/VI: UMS 0.83 on the experts' cycles); it matters clinically: loud murmurs are more often pathological, soft ones often innocent.
+
+Files in models/auscultation (python -m cardio.auscultation --export models/auscultation):
+  segmentation.pkl   the frame model of the heart cycle (the logistic baseline of cardio.segment; SegNet replaces it when trained)
+  loudness.pkl       the logistic map from the measured murmur (cardio.murmur, fused over the points) to "loud"
+  metrics.json       how good both are, out of fold
+"""
+import argparse
+import json
+import pickle
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import murmur as mm
+from . import segment as sg
+
+
+def fuse(vectors: list[np.ndarray]) -> np.ndarray | None:
+    """The loudest recording's measurements (by murmur energy against the tones) and their mean over all recordings: what a
+    cardiologist takes from listening to every point (the same as murmur_eval.fused)."""
+    vs = [v for v in vectors if v is not None and np.isfinite(v).all()]
+    if not vs:
+        return None
+    m = np.stack(vs)
+    top = m[int(np.argmax(m[:, mm.NAMES.index("vs_tones_db")]))]
+    return np.concatenate([top, m.mean(0)])
+
+
+@dataclass
+class Auscultation:
+    seg: object
+    loudness: object | None
+    metrics: dict
+    name: str = "auscultation"
+
+    @classmethod
+    def load(cls, folder: Path) -> "Auscultation | None":
+        if not (folder / "segmentation.pkl").exists():
+            return None
+        with open(folder / "segmentation.pkl", "rb") as f:
+            seg = pickle.load(f)
+        loud = None
+        if (folder / "loudness.pkl").exists():
+            with open(folder / "loudness.pkl", "rb") as f:
+                loud = pickle.load(f)
+        metrics = json.loads((folder / "metrics.json").read_text()) if (folder / "metrics.json").exists() else {}
+        return cls(seg, loud, metrics)
+
+    def __call__(self, signals: dict[str, np.ndarray], child: bool) -> dict:
+        """signals: conditioned 2 kHz recordings of one person -> pulse, regularity, beats and (children) the murmur's loudness."""
+        infos, vectors = [], []
+        for x in signals.values():
+            post = self.seg.predict_proba(sg.with_context(sg.envelopes(x)))
+            states = sg.decode(post, min_cycle=sg.MIN_CYCLE if child else sg.ADULT_MIN_CYCLE)
+            infos.append(sg.summary(states))
+            d = mm.describe_recording(x, states)
+            vectors.append(d.vector() if d is not None else None)
+        whole = [i for i in infos if i.get("bpm")]
+        out = {"beats": int(sum(i["beats"] for i in infos)),
+               "pulse_bpm": round(float(np.median([i["bpm"] for i in whole])), 1) if whole else None,
+               "rr_cv": round(float(np.median([i["rr_cv"] for i in whole])), 3) if whole else None,
+               "murmur_loud_probability": None}
+        v = fuse(vectors) if child else None
+        if v is not None and self.loudness is not None:
+            classes = list(self.loudness.classes_)
+            out["murmur_loud_probability"] = round(float(self.loudness.predict_proba(v[None])[0][classes.index("loud")]), 3)
+        return out
+
+
+def export(folder: Path, segmentation: Path, patients: Path, report: Path) -> dict:
+    """The frame model as it is, and the loudness map fit on every development child with a murmur (features from the frame model's
+    own out-of-fold cycles, as the server will compute them)."""
+    import pandas as pd
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    from .murmur_eval import FEATURES
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy(segmentation, folder / "segmentation.pkl")
+    t = pd.read_csv(patients).dropna(subset=["loud", *FEATURES])
+    model = make_pipeline(StandardScaler(), LogisticRegression(C=0.5, class_weight="balanced", max_iter=2000))
+    model.fit(t[FEATURES].to_numpy(), t["loud"].to_numpy())
+    with open(folder / "loudness.pkl", "wb") as f:
+        pickle.dump(model, f)
+    r = json.loads(report.read_text())
+    metrics = {"segmentation": "logistic baseline (cardio.segment), CirCor CV S1 F1 0.918, S2 F1 0.907",
+               "loudness": {"children": int(len(t)), "ums": r["loud"]["ums"], "ums_ci95": r["loud"]["ums_ci95"],
+                            "states": r.get("states")}}
+    (folder / "metrics.json").write_text(json.dumps(metrics, indent=1))
+    return metrics
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--export", type=Path, required=True)
+    ap.add_argument("--segmentation", type=Path, default=Path("runs/segmentation/baseline_model.pkl"))
+    ap.add_argument("--patients", type=Path, default=Path("runs/murmur/patients_lr.csv"))
+    ap.add_argument("--report", type=Path, default=Path("runs/murmur/report_lr.json"))
+    a = ap.parse_args()
+    print(json.dumps(export(a.export, a.segmentation, a.patients, a.report), indent=1))
+
+
+if __name__ == "__main__":
+    main()

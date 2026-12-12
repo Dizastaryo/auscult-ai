@@ -120,8 +120,11 @@ class Analyzer:
                 child: ChildResult | None = None
                 adult: AdultResult | None = None
                 attention: dict[str, list[float]] = {}
+                heard = None
                 if branch == Branch.child:
                     child, attention = await asyncio.to_thread(e.child, usable)
+                    if e.auscultation is not None:
+                        heard = await asyncio.to_thread(e.auscultation, usable, True)
                 else:
                     adult = await asyncio.to_thread(e.adult, usable)
         finally:
@@ -132,7 +135,7 @@ class Analyzer:
         urgent = [s for s in symptoms if s in URGENT]
         answer = Analysis(id=uuid.uuid4().hex, created_at=datetime.now(timezone.utc), models=e.versions(), branch=branch,
                           age_years=round(age_months / 12, 1), reliability=reliability, urgent=bool(urgent), urgent_reasons=urgent, symptoms=symptoms,
-                          recordings=recordings, child=child, adult=adult, seconds=round(time.perf_counter() - started, 2))
+                          recordings=recordings, child=child, adult=adult, heard=heard, seconds=round(time.perf_counter() - started, 2))
         return Outcome(answer, decoded, [envelope(d.signal) for d in decoded])
 
 
