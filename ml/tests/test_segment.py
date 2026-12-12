@@ -151,3 +151,18 @@ def test_training_crops_keep_children_first():
     share = float((y[:, 0] == sg.S1).float().mean())                    # child crops are all S1 here, adult ones systole
     assert abs(share - CHILD_SHARE) < 0.08
     assert (m[y[:, 0] == sg.SYS] == sg.IGNORE).all()                    # no murmur is learnt from the adults' recordings
+
+
+def test_auscultation_takes_segnet_when_its_weights_are_there(tmp_path):
+    import torch
+    from cardio.auscultation import Auscultation, SegNetEnsemble
+    from cardio.segment_net import SegNet
+    for k in range(2):
+        d = tmp_path / "segnet" / f"fold{k}"
+        d.mkdir(parents=True)
+        torch.save(SegNet().state_dict(), d / "model.pt")
+    a = Auscultation.load(tmp_path)
+    assert isinstance(a.seg, SegNetEnsemble) and len(a.seg.nets) == 2
+    out = a({"r": np.random.default_rng(0).standard_normal(2000 * 8).astype(np.float32)}, child=True)
+    assert set(out) == {"beats", "pulse_bpm", "rr_cv", "murmur_loud_probability"}
+    assert Auscultation.load(tmp_path / "nothing") is None

@@ -3,7 +3,8 @@ murmur, how loud it is against the heart tones. Loudness is the description that
 I-II/VI: UMS 0.83 on the experts' cycles); it matters clinically: loud murmurs are more often pathological, soft ones often innocent.
 
 Files in models/auscultation (python -m cardio.auscultation --export models/auscultation):
-  segmentation.pkl   the frame model of the heart cycle (the logistic baseline of cardio.segment; SegNet replaces it when trained)
+  segmentation.pkl   the frame model of the heart cycle: the logistic baseline of cardio.segment
+  segnet/fold*/model.pt   SegNet's five fold networks (segmentation notebook): used instead of the baseline when present
   loudness.pkl       the logistic map from the measured murmur (cardio.murmur, fused over the points) to "loud"
   metrics.json       how good both are, out of fold
 """
@@ -18,6 +19,30 @@ import numpy as np
 
 from . import murmur as mm
 from . import segment as sg
+
+
+class SegNetEnsemble:
+    """SegNet's fold networks together: the mean of their state and murmur probabilities."""
+
+    def __init__(self, nets):
+        self.nets = nets
+
+    @classmethod
+    def load(cls, paths: list[Path]) -> "SegNetEnsemble":
+        import torch
+        from .segment_net import SegNet
+        nets = []
+        for w in paths:
+            m = SegNet()
+            m.load_state_dict(torch.load(w, map_location="cpu", weights_only=True))
+            nets.append(m.eval())
+        return cls(nets)
+
+    def __call__(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        import torch
+        from .segment_net import posteriors
+        out = [posteriors(m, x, torch.device("cpu")) for m in self.nets]
+        return np.mean([o[0] for o in out], axis=0), np.mean([o[1] for o in out], axis=0)
 
 
 def fuse(vectors: list[np.ndarray]) -> np.ndarray | None:
@@ -40,10 +65,14 @@ class Auscultation:
 
     @classmethod
     def load(cls, folder: Path) -> "Auscultation | None":
-        if not (folder / "segmentation.pkl").exists():
+        nets = sorted(folder.glob("segnet/fold*/model.pt"))
+        if nets:
+            seg = SegNetEnsemble.load(nets)
+        elif (folder / "segmentation.pkl").exists():
+            with open(folder / "segmentation.pkl", "rb") as f:
+                seg = pickle.load(f)
+        else:
             return None
-        with open(folder / "segmentation.pkl", "rb") as f:
-            seg = pickle.load(f)
         loud = None
         if (folder / "loudness.pkl").exists():
             with open(folder / "loudness.pkl", "rb") as f:
@@ -55,10 +84,13 @@ class Auscultation:
         """signals: conditioned 2 kHz recordings of one person -> pulse, regularity, beats and (children) the murmur's loudness."""
         infos, vectors = [], []
         for x in signals.values():
-            post = self.seg.predict_proba(sg.with_context(sg.envelopes(x)))
+            if isinstance(self.seg, SegNetEnsemble):
+                post, murmur = self.seg(x)
+            else:
+                post, murmur = self.seg.predict_proba(sg.with_context(sg.envelopes(x))), None
             states = sg.decode(post, min_cycle=sg.MIN_CYCLE if child else sg.ADULT_MIN_CYCLE)
             infos.append(sg.summary(states))
-            d = mm.describe_recording(x, states)
+            d = mm.describe_recording(x, states, murmur)
             vectors.append(d.vector() if d is not None else None)
         whole = [i for i in infos if i.get("bpm")]
         out = {"beats": int(sum(i["beats"] for i in infos)),
