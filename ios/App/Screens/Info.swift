@@ -20,7 +20,8 @@ struct HowToSheet: View {
                             Text("\(s.number)").font(Typo.mono(12)).foregroundStyle(.white).frame(width: 26, height: 26).background(Palette.brand, in: Circle())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(Texts.siteName(s)).font(Typo.sans(15, .medium))
-                                Text(Texts.siteWhere(s)).font(Typo.sans(12)).foregroundStyle(Palette.ink3)
+                                Text(Texts.siteHint(s)).font(Typo.sans(12)).foregroundStyle(Palette.ink2)
+                                Text(Texts.siteWhere(s)).font(Typo.sans(11)).foregroundStyle(Palette.ink3)
                             }
                             Spacer()
                         }
@@ -33,7 +34,7 @@ struct HowToSheet: View {
                     Divider1()
                     rule(2, L("Прямо на кожу"), L("Мембрану прижмите плотно, не через одежду, и не двигайте во время записи."))
                     Divider1()
-                    rule(3, L("Файл"), L("WAV или FLAC, от 5 секунд до 2 минут. Подойдёт файл из приложения стетоскопа. Микрофон телефона не подходит."))
+                    rule(3, L("Файл"), L("От 5 секунд до 2 минут, из приложения стетоскопа: микрофон телефона сам по себе не подходит. Лучше всего WAV или FLAC; M4A и MP3 тоже подойдут, но сжатие убирает часть тихих звуков. Голос, музыку и шум без ударов сердца проверка не примет."))
                     Divider1()
                     rule(4, L("Несколько файлов сразу"), L("Если в имени файла есть точка (AV, PV, TV, MV), запись встанет на своё место сама."))
                 }

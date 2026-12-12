@@ -3,6 +3,7 @@ writes for a person goes through t(); the assistant follows the language the per
 
 The Russian sentence is the key, as in the app (ios/l10n/kk.json). A sentence without Kazakh stays Russian.
 """
+from contextlib import contextmanager
 from contextvars import ContextVar
 
 LANG: ContextVar[str] = ContextVar("lang", default="ru")
@@ -14,6 +15,16 @@ def from_header(value: str | None) -> str:
 
 def lang() -> str:
     return LANG.get()
+
+
+@contextmanager
+def speaking(language: str):
+    """Words the server writes into a conversation held in another language than the interface's (a Russian chat in a Kazakh app)."""
+    token = LANG.set(language)
+    try:
+        yield
+    finally:
+        LANG.reset(token)
 
 
 def t(ru: str, **values) -> str:
@@ -137,4 +148,19 @@ KK = {
     "Нужен ключ доступа.": "Кіру кілті керек.",
     "Неверный заголовок Content-Length.": "Content-Length тақырыбы қате.",
     "Слишком большой запрос.": "Сұрау тым үлкен.",
+    # files: formats, the checks at upload, "is it a heart"
+    "Файл не похож на звукозапись. Подойдут WAV, FLAC, M4A, MP3 и другие форматы звука.":
+        "Файл дыбыс жазбасына ұқсамайды. WAV, FLAC, M4A, MP3 және басқа дыбыс форматтары жарайды.",
+    "это не звукозапись": "бұл дыбыс жазбасы емес",
+    "файл повреждён": "файл бүлінген",
+    "почти тишина": "дыбыс естілмейді",
+    "перегружена: слишком громко": "тым қатты жазылған",
+    "не похоже на сердце: голос, музыка или гудок": "жүрекке ұқсамайды: дауыс, музыка не дыбыс сигналы",
+    "не похоже на сердце: шум без ударов": "жүрекке ұқсамайды: соғусыз шу",
+    "Это не похоже на запись сердца: не слышно ударов сердца. Приложите стетоскоп к груди и запишите 20–30 секунд в тишине.":
+        "Бұл жүрек жазбасына ұқсамайды: жүрек соғысы естілмейді. Стетоскопты кеудеге қойып, тыныш жерде 20–30 секунд жазыңыз.",
+    "Ни одна запись не подходит: слишком короткая, тихая, перегруженная или не похожа на звук сердца. Запишите заново.":
+        "Бірде-бір жазба жарамайды: тым қысқа, тым тыныш, тым қатты немесе жүрек дыбысына ұқсамайды. Қайта жазыңыз.",
+    "Чьи это записи?": "Бұл кімнің жазбалары?",
+    "Другой человек": "Басқа адам",
 }

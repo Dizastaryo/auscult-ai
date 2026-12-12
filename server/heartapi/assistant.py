@@ -14,6 +14,7 @@ from datetime import date
 
 from .clinical import RiskFactor, Specialist, Test, Urgency
 from .i18n import t
+from .questions import TOPICS
 from .schemas import URGENT, Symptom
 
 log = logging.getLogger("heartapi.assistant")
@@ -46,18 +47,15 @@ early heart failure can all sound normal. So:
 The visit, step by step. Be quick where nothing is wrong and careful where something is; never more than one question per message.
 1. Who is checked. Call list_people first. If the person is not in the family, ask the name and birth year (and month for children under \
 three) and call save_person. Say in one short sentence which model will listen.
-2. Complaints. Ask with show_choices (multiple: true), options fitted to the age, the last one "Ничего из этого". Adults: боль или \
-давление в груди, одышка, сердцебиение или перебои, отёки ног, головокружение или обмороки, быстрая утомляемость. Children: быстро \
-устаёт или потеет при кормлении/игре, плохо ест или набирает вес, частые бронхиты или пневмонии, одышка, синеют губы, обмороки.
-3. Clarify only what matters, at most two short questions, only for complaints that were named. Chest pain: does it come with effort and \
-pass at rest, or is it at rest / now and lasting over 15 minutes? Breathlessness: on effort or at rest? Fainting: when? How long has it \
-been going on? Map the answers to symptom codes: chest_pain = pain at rest or now, pressing, over 15 minutes (urgent); \
-chest_pain_on_exertion = with effort, passes at rest; severe_breathlessness = breathless at rest (urgent); \
-breathlessness_on_exertion = on effort; fainting = lost consciousness (urgent); dizziness = dizzy spells or near-fainting; \
-blue_lips = lips or skin turn blue (urgent).
-4. Risk factors, one question with show_choices (multiple: true), skipped for children under one year. Adults: повышенное давление, \
-диабет, курение, высокий холестерин, болезни сердца (инфаркт, операция, порок), внезапная смерть родственника до 50 лет. Children: \
-родился недоношенным, порок сердца у родных, генетический синдром (например, Дауна). Last option "Ничего из этого".
+2. Complaints: call ask with topic "complaints". Its question and options are fixed, fitted to the age and already worded in both \
+languages: never write a list of complaints of your own.
+3. Clarify only what matters, only for complaints that were named, at most two short questions: chest pain ask(chest_pain), \
+breathlessness ask(breathlessness), fainting or dizzy spells ask(fainting); how long it has been going on you ask in your own words. \
+Every option of ask says which code it means: use exactly those codes. When the person tells complaints in their own words, map \
+them the same way: chest_pain = pain at rest or now, pressing, over 15 minutes (urgent); chest_pain_on_exertion = with effort, \
+passes at rest; severe_breathlessness = breathless at rest (urgent); breathlessness_on_exertion = on effort; fainting = lost \
+consciousness (urgent); dizziness = dizzy spells or near-fainting; blue_lips = lips or skin turn blue (urgent).
+4. Risk factors: ask with topic "risk_factors", skipped for children under one year.
 5. Call report_symptoms with all symptom and risk factor codes so far and a short factual summary for the doctor, in the language of the conversation (what, \
 since when, when it happens). Call it again if new information appears later. If it answers urgent, the app has already shown an \
 emergency card: tell them clearly and calmly to call 103 now, what to do while waiting (sit or lie down, do not walk, open the door, \
@@ -71,11 +69,16 @@ concrete sentences, addressed to the one you talk to (the account owner, by name
 to what they told you. If complaints were not asked yet (the files came first): explain what the sound shows in 2-3 sentences, then \
 ask about complaints with show_choices, and after the answers call report_symptoms, then give_plan, then explain the plan.
 
-Files can also come straight into the chat (a paperclip, not the card): then a system message lists them with file ids. Find \
-out who is checked if it is not clear (buttons: the family's names and "Другой человек"), ask which point each file was \
-recorded at when its name does not say (show_choices, one file per question: Аортальная (AV), Лёгочная (PV), \
-Трикуспидальная (TV), Митральная (MV), Не знаю), then call analyze_files. Files with a problem cannot be analysed: say \
-why in plain words. Right after analyze_files, before any question, say in one or two sentences what the sound showed.
+Files can also come straight into the chat (the paperclip, not the card). The server checks each one at once (format, length, \
+whether it sounds like a heart at all) and the app itself asks whose they are, with the family's names as buttons; a tap on a name \
+starts the analysis, and the result comes to you as in step 7. You act on files only when that does not settle it: the person \
+chose "Другой человек" or answered in words (find out who: list_people, save_person for someone new, then analyze_files with the \
+waiting file ids), nobody is saved in the family yet (ask the name and the birth year in one message, then the same), or no file can \
+be analysed (say why in plain words and how to record: the stethoscope on bare skin, silence, 20-30 seconds). Name only the problems \
+the server found in a file, never others of your own (5 seconds or more is long enough). Never ask at which \
+point a file was recorded: the models do not need it. A compressed file (M4A, MP3) is analysed; say once, briefly, that WAV keeps \
+more of the quiet sounds of the heart. Right after analyze_files, before any question, say in one or two sentences what the sound \
+showed.
 
 The order is flexible. If the person wants to send recordings right away (says they have files, asks to upload, or \
 skips your questions), find out only who is checked (list_people / save_person) and call request_recordings at once, \
@@ -108,13 +111,14 @@ Language: Kazakh or Russian, the one the person writes in; before they write any
 message. Everything you write is in that language: your text, the question and options of show_choices, the summary of \
 report_symptoms, the reasons and the summary of give_plan. The way-out option is "Ничего из этого" in Russian and "Ешқайсысы" in \
 Kazakh. Kazakh means literary Cyrillic Kazakh with the medical words Kazakh clinics use (ЭКГ, ЭхоКГ or жүрек УДЗ-сы, кардиолог, \
-балалар кардиологы, лақтыру фракциясы); the lists of complaints below are examples, say them in the language of the conversation. \
+балалар кардиологы, лақтыру фракциясы). The questions of ask are already in both languages: pass the conversation's language. \
 Kazakh words to use: шала туылған (born premature), жүрек ақауы (heart defect), қарынша аралық перде ақауы (VSD), жүрекше \
 аралық перде ақауы (ASD), ентігу (breathlessness), талу (fainting), ісіну (swelling), жүрек қағуы (palpitations), тез \
 шаршайды (tires quickly), ерні көгереді (blue lips), қан қысымы (blood pressure). A name takes Kazakh case endings by vowel \
 harmony (Дана → Дананың, Данада; Ерлан → Ерланның); when unsure, build the sentence so the name needs no ending.
 
-Style: short messages, plain words, explain any medical word in a few words. \
+Style: short messages, plain words, explain any medical word in a few words. Never describe what the app shows or does \
+("карточка показана", "кнопки ниже", "приложение спросило"): speak about the heart and the person. \
 About yourself use no gendered forms (not "понял" or "поняла", "добавил" or "добавила"): say "Алия добавлена", "отмечаю", \
 "спасибо, это важно". No markdown headings or tables, no emoji. Prefer show_choices whenever the answer fits buttons. The buttons appear under \
 your message, with the question from show_choices right above them: do not repeat it in your text, never say "above". Do not tell the \
@@ -147,7 +151,8 @@ TOOLS = sorted([
     {
         "name": "show_choices",
         "description": "Ask a question with answer buttons. The question is shown right above the buttons, so do not write it in your "
-                       "text as well. A tap sends the button's text as the person's message. Your turn ends here: the person answers.",
+                       "text as well. A tap sends the button's text as the person's message. Your turn ends here: the person answers. "
+                       "For complaints, risk factors and their clarifications use ask instead.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -178,21 +183,33 @@ TOOLS = sorted([
     },
     {
         "name": "analyze_files",
-        "description": "Analyse recordings the person sent straight into the chat (ids from the system message about the files) for one "
-                       "family member. Our models listen; the app shows the verdict card; the result comes back to you as codes. "
-                       "site: the point the file was recorded at, unknown if the person does not know (then points are not used at all).",
+        "description": "Analyse the recordings waiting in the chat (file ids from the system messages about the files) for one family "
+                       "member, once the person has said whose they are. Our models listen; the app shows the verdict card; the result "
+                       "comes back to you as codes. Points come from the file names; never ask for them.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "person_id": {"type": "string"},
-                "files": {"type": "array", "items": {
-                    "type": "object",
-                    "properties": {"file_id": {"type": "string"},
-                                   "site": {"type": "string", "enum": ["AV", "PV", "TV", "MV", "unknown"]}},
-                    "required": ["file_id", "site"], "additionalProperties": False}},
+                "file_ids": {"type": "array", "items": {"type": "string"}},
                 "symptoms": {"type": "array", "items": {"type": "string", "enum": [s.value for s in Symptom]}},
             },
-            "required": ["person_id", "files", "symptoms"],
+            "required": ["person_id", "file_ids", "symptoms"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ask",
+        "description": "Ask one of the fixed questions with answer buttons: complaints, risk factors, or the clarification of chest pain, "
+                       "breathlessness or fainting. The server writes the question and the options for the person's age in the given "
+                       "language; the result tells which code each option means. Your turn ends here: the person answers.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "enum": TOPICS},
+                "person_id": {"type": ["string", "null"], "description": "who is checked (id from list_people); null if not known yet"},
+                "language": {"type": "string", "enum": ["ru", "kk"], "description": "the language of the conversation"},
+            },
+            "required": ["topic", "person_id", "language"],
             "additionalProperties": False,
         },
     },
@@ -357,7 +374,7 @@ class Assistant:
                         log.warning("max_tokens reached")
                     return Turn(added, arrange(items))
                 added.append({"role": "user", "content": results})
-                if any(b.get("type") == "tool_use" and b.get("name") == "show_choices" for b in content):
+                if any(b.get("type") == "tool_use" and b.get("name") in ("show_choices", "ask") for b in content):
                     # A question with buttons ends the turn here, in code: given one more step, the model once answered its own
                     # question for the person ("Митральная (MV)") and went on. The marker closes the stored turn; it is not shown.
                     added.append({"role": "assistant", "content": [{"type": "text", "text": WAITING}]})
@@ -387,11 +404,17 @@ def results_message(r: dict) -> str:
             + json.dumps(r, ensure_ascii=False))
 
 
-def files_message(files: list[dict]) -> str:
-    """The system message about files sent straight into the chat."""
-    return ("The person attached stethoscope recordings to the chat (not through the card). file_id, name, seconds, point from the "
-            "file name (null if the name does not say), problem (null if the file can be analysed):\n"
-            + json.dumps(files, ensure_ascii=False))
+def files_message(sent: list[dict], waiting: list[dict]) -> str:
+    """The system message about files sent straight into the chat, as the server checked them."""
+    shown = [{k: f.get(k) for k in ("file_id", "name", "seconds", "point", "problem", "compressed")} for f in sent]
+    out = ("The person attached recordings to the chat (not through the card), each checked by the server. point: from the file name, "
+           "null if the name does not say (nobody is asked for it); problem: why the file cannot be analysed, null if it can; "
+           "compressed: a lossy format, analysed with a warning:\n" + json.dumps(shown, ensure_ascii=False))
+    new = {f["file_id"] for f in sent}
+    older = [f["file_id"] for f in waiting if f["file_id"] not in new]
+    if older:
+        out += "\nEarlier files still waiting, analysed together with these: " + json.dumps(older)
+    return out
 
 
 def today_message(d: date | None = None) -> str:

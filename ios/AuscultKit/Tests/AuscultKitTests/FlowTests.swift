@@ -182,11 +182,25 @@ final class ChatTests: XCTestCase {
         XCTAssertTrue(chat.outbox.isEmpty)
         let sent = try XCTUnwrap(chat.messages.compactMap(\.sentFiles).last)
         XCTAssertEqual(sent.files.first?.point, .AV)
-        XCTAssertNotNil(chat.openChoices)                                   // the assistant asks whose they are
+        let whose = try XCTUnwrap(chat.openChoices?.choices)                // the app asks whose they are, the family as buttons
+        XCTAssertEqual(chat.messages.last(where: { $0.kind == .text })?.text, "Чьи это записи?")
+        XCTAssertEqual(whose.options.last, "Другой человек")
+        let alia = try XCTUnwrap(whose.options.first { $0.hasPrefix("Алия") })
+        XCTAssertEqual(whose.whose?[alia], "p-alia")
+
+        await chat.tap(alia)                                                 // the verdict at once, then the assistant's words
+        XCTAssertNil(chat.busy)
+        let kinds = chat.messages.suffix(4).map(\.kind)
+        XCTAssertEqual(kinds, [.text, .analysis, .text, .plan])
+        XCTAssertEqual(chat.messages.last(where: { $0.kind == .analysis })?.card?.person, "Алия")
+        XCTAssertNil(chat.openChoices)
+
         chat.addToOutbox((0..<5).map { ("f\($0).wav", WAV.make(seconds: 20)) })
         XCTAssertEqual(chat.outbox.count, 4)
         chat.removeFromOutbox(chat.outbox[0].id)
         XCTAssertEqual(chat.outbox.count, 3)
+        chat.addToOutbox([("voice.m4a", Data([0, 0, 0, 0x20] + Array("ftypM4A ".utf8) + [UInt8](repeating: 0, count: 8)))])
+        XCTAssertEqual(chat.outbox.last?.name, "voice.m4a")                 // a phone's format goes to the server to be judged
     }
 
     func testChatThatDidNotOpenCanBeRetried() async {
@@ -194,6 +208,18 @@ final class ChatTests: XCTestCase {
         await chat.startNew()
         XCTAssertNil(chat.chatId)
         XCTAssertEqual(chat.notice?.retry, true)
+        XCTAssertEqual(chat.notice?.offline, true)
+    }
+
+    func testFilesThatDidNotGoComeBackUnderTheInput() async {
+        let chat = ChatModel(api: API(transport: QueueTransport([(201, try! fixture("chat_new"))]), tokens: MemoryTokenStore("t")))
+        await chat.startNew()
+        chat.addToOutbox([("a_AV.wav", WAV.make(seconds: 20)), ("b.wav", WAV.make(seconds: 20))])
+        chat.draft = "Это записи дочки"
+        await chat.sendDraft()                                              // no connection: nothing is lost
+        XCTAssertEqual(chat.outbox.map(\.name), ["a_AV.wav", "b.wav"])
+        XCTAssertEqual(chat.draft, "Это записи дочки")
+        XCTAssertFalse(chat.messages.contains { $0.kind == .files })
         XCTAssertEqual(chat.notice?.offline, true)
     }
 

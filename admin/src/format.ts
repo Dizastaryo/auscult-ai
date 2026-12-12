@@ -17,6 +17,8 @@ export const QUALITY: Record<string, string> = {
   silent: 'тихая',
   clipped: 'перегружена',
   weak_rhythm: 'слабый ритм',
+  not_heart: 'не похоже на сердце',
+  compressed: 'сжатый формат',
 }
 export const ZONE: Record<string, string> = { no_signs: 'нет признаков', unclear: 'неясно', signs: 'есть признаки', not_available: 'нет модели' }
 export const RHYTHM: Record<string, string> = { regular: 'ровный', irregular: 'неровный', unclear: 'неясно' }

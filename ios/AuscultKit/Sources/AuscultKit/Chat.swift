@@ -128,43 +128,72 @@ public final class ChatModel {
 
     public func removeFromOutbox(_ id: UUID) { outbox.removeAll { $0.id == id } }
 
+    /// The files leave the input at once and stand in the chat as the person's message, as a typed message does; the server's answer
+    /// replaces it with what it found in each file. If sending fails, the files and the text come back under the input.
     private func sendFiles(_ text: String) async {
         guard let id = chatId, busy == nil, !outbox.isEmpty else { return }
         let files = outbox
+        let shown = SentFiles(files: files.map {
+            SentFiles.File(fileId: $0.id.uuidString, name: $0.name, seconds: $0.info?.seconds, point: Texts.site(fromFileName: $0.name),
+                           problem: nil, compressed: $0.info?.format.lossy)
+        })
+        let mine = Message(id: nextLocalId(), role: "user", kind: .files, text: text.isEmpty ? nil : text, data: JSONValue.from(shown),
+                           createdAt: Date())
+        messages.append(mine)
+        outbox = []
+        draft = ""
         busy = .sending
         defer { if chatId == id { busy = nil } }
         do {
             let new = try await api.sendFiles(files, text: text, in: id)
             guard chatId == id else { return }      // the person moved to another chat: the answer stays in its own
-            messages.append(contentsOf: new)
-            outbox = []
-            draft = ""
-            await refreshPending()
-            onChanged()
-        } catch {
-            guard chatId == id else { return }
-            fail(error)                               // the files and the text stay where they were
-        }
-    }
-
-    public func send(_ text: String) async {
-        guard let id = chatId, busy == nil else { return }
-        let mine = Message(id: nextLocalId(), role: "user", kind: .text, text: text, data: nil, createdAt: Date())
-        messages.append(mine)
-        picked = []
-        busy = .sending
-        defer { if chatId == id { busy = nil } }
-        do {
-            let new = try await api.say(text, in: id)
-            guard chatId == id else { return }
             replace(local: mine.id, with: new)
             await refreshPending()
             onChanged()
         } catch {
             guard chatId == id else { return }
             messages.removeAll { $0.id == mine.id }
-            if draft.isEmpty { draft = text }           // nothing typed is lost
+            outbox = files
+            if draft.isEmpty { draft = text }
             fail(error)
+        }
+    }
+
+    /// `analyzing`: the answer starts an analysis (a name under "Чьи это записи?"), so the screen shows the models at work.
+    public func send(_ text: String, analyzing files: Int? = nil) async {
+        guard let id = chatId, busy == nil else { return }
+        let mine = Message(id: nextLocalId(), role: "user", kind: .text, text: text, data: nil, createdAt: Date())
+        messages.append(mine)
+        picked = []
+        busy = files.map { .analyzing(files: $0) } ?? .sending
+        defer { if chatId == id { busy = nil } }
+        do {
+            let out = try await api.say(text, in: id)
+            guard chatId == id else { return }
+            replace(local: mine.id, with: out.messages)
+            await refreshPending()
+            onChanged()
+            if out.explain == true { await explainVerdict(in: id) }
+        } catch {
+            guard chatId == id else { return }
+            messages.removeAll { $0.id == mine.id }
+            if draft.isEmpty && files == nil { draft = text }        // nothing typed is lost (a tapped button stays under the question)
+            fail(error)
+        }
+    }
+
+    /// The verdict is on the screen; now the assistant weighs it with what the person told and gives the plan.
+    private func explainVerdict(in id: String) async {
+        busy = .explaining
+        do {
+            let words = try await api.explain(in: id)
+            guard chatId == id else { return }
+            messages.append(contentsOf: words)
+            onChanged()
+        } catch {
+            guard chatId == id else { return }
+            if (error as? APIError)?.isUnauthorized == true { onUnauthorized(); return }
+            notice = Notice(text: L("Вердикт готов, а пояснение помощника не загрузилось. Спросите его в чате."), offline: (error as? APIError) == .offline)
         }
     }
 
@@ -176,6 +205,10 @@ public final class ChatModel {
 
     public func tap(_ option: String) async {
         guard let m = openChoices, let c = m.choices else { return }
+        if let target = c.whose?[option], target != "other" {
+            await send(option, analyzing: waitingFiles)
+            return
+        }
         if !c.multiple || isWayOut(option) {
             await send(option)
             return
@@ -186,6 +219,12 @@ public final class ChatModel {
     public func confirmPicked() async {
         guard !picked.isEmpty else { return }
         await send(picked.joined(separator: ", "))
+    }
+
+    /// Files sent with the paperclip that wait for "Чьи это записи?": those of the last files message that the server could take.
+    private var waitingFiles: Int {
+        let last = messages.last(where: { $0.kind == .files })?.sentFiles?.files ?? []
+        return max(1, last.filter { $0.problem == nil }.count)
     }
 
     private func isWayOut(_ option: String) -> Bool {
@@ -282,7 +321,7 @@ public final class ChatModel {
             guard chatId == id else { return }
             busy = nil
             if case .server(_, let code, _) = e, ["no_request"].contains(code) { await refreshPending() }
-            let recording = ["unreadable_audio", "no_usable_recording", "sample_rate_too_low", "too_long", "file_too_large"].contains(e.code)
+            let recording = ["unreadable_audio", "no_usable_recording", "not_heart", "sample_rate_too_low", "too_long", "file_too_large"].contains(e.code)
             if e.isUnauthorized { onUnauthorized(); return }
             notice = Notice(text: e.message, howTo: recording, offline: e == .offline)
             return
@@ -293,17 +332,7 @@ public final class ChatModel {
             return
         }
         // the verdict is on the screen; now the assistant writes its explanation and the plan
-        busy = .explaining
-        do {
-            let words = try await api.explain(in: id)
-            guard chatId == id else { return }
-            messages.append(contentsOf: words)
-            onChanged()
-        } catch {
-            guard chatId == id else { return }
-            if (error as? APIError)?.isUnauthorized == true { onUnauthorized(); return }
-            notice = Notice(text: L("Вердикт готов, а пояснение помощника не загрузилось. Спросите его в чате."), offline: (error as? APIError) == .offline)
-        }
+        await explainVerdict(in: id)
     }
 
     /// Whom this chat is about, for the header: the person of the latest recording request or result.

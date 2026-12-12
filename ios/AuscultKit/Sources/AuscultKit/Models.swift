@@ -123,6 +123,16 @@ public struct SentFiles: Codable, Equatable, Sendable {
         public var seconds: Double?
         public var point: Site?
         public var problem: String?
+        public var compressed: Bool?           // a lossy format (M4A, MP3...): analysed, with a warning
+
+        public init(fileId: String, name: String, seconds: Double?, point: Site?, problem: String?, compressed: Bool? = nil) {
+            self.fileId = fileId
+            self.name = name
+            self.seconds = seconds
+            self.point = point
+            self.problem = problem
+            self.compressed = compressed
+        }
     }
     public var files: [File]
 }
@@ -153,6 +163,14 @@ public struct Anamnesis: Codable, Equatable, Sendable {
 public struct Choices: Codable, Equatable, Sendable {
     public var options: [String]
     public var multiple: Bool
+    /// "Чьи это записи?" asked by the server about files sent with the paperclip: option -> person id, or "other".
+    public var whose: [String: String]?
+
+    public init(options: [String], multiple: Bool, whose: [String: String]? = nil) {
+        self.options = options
+        self.multiple = multiple
+        self.whose = whose
+    }
 }
 
 public enum Site: String, Codable, CaseIterable, Sendable, Identifiable {
@@ -357,4 +375,11 @@ public struct LoginPolled: Codable, Equatable, Sendable {
 /// Several new messages at once: the person's own and what came back.
 public struct NewMessages: Codable, Equatable, Sendable {
     public var messages: [Message]
+    /// The verdict came first (the models were done); the assistant's words follow with POST .../explain.
+    public var explain: Bool?
+
+    public init(messages: [Message], explain: Bool? = nil) {
+        self.messages = messages
+        self.explain = explain
+    }
 }

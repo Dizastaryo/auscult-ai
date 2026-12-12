@@ -10,7 +10,7 @@ import numpy as np
 from .audio import MAX_SECONDS, MIN_SECONDS, AudioError, Decoded, decode
 from .i18n import t
 from .engine import Engine
-from .schemas import URGENT, AdultResult, Analysis, Branch, ChildResult, Recording, Reliability, Site, Symptom, Zone
+from .schemas import URGENT, AdultResult, Analysis, Branch, ChildResult, Quality, Recording, Reliability, Site, Symptom, Zone
 
 MAX_FILES, MAX_BYTES = 4, 12 * 2 ** 20
 CHILD_FROM_MONTHS, ADULT_FROM_YEARS, LIMITED_CHILD_FROM, RELIABLE_ADULT_FROM = 3, 18, 15, 40
@@ -81,14 +81,16 @@ class Analyzer:
     def busy(self) -> int:
         return self.waiting
 
-    async def run(self, age_months: int, files: list[bytes], sites: list[Site], symptoms: list[Symptom]) -> Outcome:
+    async def run(self, age_months: int, files: list[bytes], sites: list[Site | None], symptoms: list[Symptom]) -> Outcome:
+        """sites: one per file (None where the point is not known), or empty when no point is known at all."""
         started = time.perf_counter()
         branch, reliability = route(age_months)
         if not 1 <= len(files) <= MAX_FILES:
             raise Refusal(422, "file_count", t("Нужно от 1 до {n} записей.", n=MAX_FILES))
         if sites and len(sites) != len(files):
             raise Refusal(422, "sites_mismatch", "Укажите точку выслушивания для каждой записи или ни для одной.")
-        if len(set(sites)) != len(sites):
+        named = [x for x in sites if x is not None]
+        if len(set(named)) != len(named):
             raise Refusal(422, "sites_repeated", "Каждая точка выслушивания может быть только один раз.")
         symptoms = sorted(set(symptoms), key=lambda s: s.value)
         e = self.engine
@@ -104,7 +106,11 @@ class Analyzer:
                 raise Refusal(422, err.code, err.message) from err
         usable = {f"r{i}": d.signal for i, d in enumerate(decoded) if d.usable}
         if not usable:
-            raise Refusal(422, "no_usable_recording", "Ни одна запись не подходит: слишком короткая, тихая или перегруженная. Запишите заново.")
+            if all(Quality.not_heart in d.quality for d in decoded):
+                raise Refusal(422, "not_heart", "Это не похоже на запись сердца: не слышно ударов сердца. Приложите стетоскоп к груди и "
+                                                "запишите 20–30 секунд в тишине.")
+            raise Refusal(422, "no_usable_recording", "Ни одна запись не подходит: слишком короткая, тихая, перегруженная или не похожа "
+                                                      "на звук сердца. Запишите заново.")
 
         if self.waiting >= MAX_WAITING:
             raise Refusal(503, "busy", "Сервер занят, повторите через минуту.")

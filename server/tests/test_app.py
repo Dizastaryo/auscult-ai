@@ -16,7 +16,7 @@ from heartapi.analysis import Refusal
 from heartapi.app import create_app
 from heartapi.db import LoginRequest, now
 from heartapi.settings import Settings
-from test_api import heart, models, wav  # noqa: F401  (models is a fixture)
+from test_api import heart, models, sounds_that_are_not_a_heart, wav  # noqa: F401  (models is a fixture)
 
 SECRET = "bridge-secret"
 ADMIN = ("admin", "correct horse battery")
@@ -33,6 +33,8 @@ class FakeClaude:
     async def create(self, **kw):
         self.requests.append(copy.deepcopy(kw))
         step = self.script.pop(0)
+        if callable(step):                       # an answer that depends on what came back (an id the server made)
+            step = step(kw)
         if isinstance(step, Exception):
             raise step
         return step
@@ -490,37 +492,108 @@ def test_mock_login_only_when_switched_on(world, models, tmp_path):
 
 
 def test_files_straight_into_the_chat(world):
-    """Paperclip: files come into the chat without the card; Claude finds out whose they are and analyses them with analyze_files."""
+    """Paperclip: each file is checked at once; the app asks whose they are with the family as buttons, without the assistant; a tap
+    starts the analysis and the verdict comes back first; the assistant explains it next. Points come from the names, nobody is asked."""
     c, claude = world.c, world.claude
     h = login(c)
     chat = c.post("/v1/chats", headers=h).json()
-    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": date.today().year - 6, "birth_month": 3},
-                    headers=h).json()
-    claude.script = [text("Чьи это записи?")]
-    files = [("files", ("alia_AV.wav", wav(heart(seed=1)), "audio/wav")), ("files", ("rec2.wav", wav(heart(seed=2)), "audio/wav")),
-             ("files", ("notes.txt", b"not audio", "text/plain"))]
+    y = date.today().year
+    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}, headers=h).json()
+    c.post("/v1/people", json={"name": "Диас", "relation": "self", "birth_year": y - 22}, headers=h)
+    files = [("files", ("alia_AV.wav", wav(heart(seed=1)), "audio/wav")), ("files", ("AUD-0001.wav", wav(heart(seed=2)), "audio/wav")),
+             ("files", ("notes.txt", b"not audio", "text/plain")),
+             ("files", ("voice.wav", wav(sounds_that_are_not_a_heart()["voice"], sr=8000), "audio/wav"))]
     r = c.post(f"/v1/chats/{chat['id']}/files", data={"text": "Вот записи"}, files=files, headers=h).json()["messages"]
-    assert [(m["role"], m["kind"]) for m in r] == [("user", "files"), ("assistant", "text")]
+    assert [(m["role"], m["kind"]) for m in r] == [("user", "files"), ("assistant", "text"), ("assistant", "choices")]
+    assert claude.requests == []                                                       # the app's question, at once
     sent = r[0]["data"]["files"]
-    assert [f["point"] for f in sent] == ["AV", None, None]
-    assert sent[0]["problem"] is None and sent[2]["problem"] == "это не WAV и не FLAC"
-    note = claude.requests[-1]["messages"][-1]
-    assert note["role"] == "system" and sent[0]["file_id"] in note["content"] and "notes.txt" in note["content"]
+    assert [f["point"] for f in sent] == ["AV", None, None, None]
+    assert [f["problem"] for f in sent] == [None, None, "это не звукозапись", "не похоже на сердце: голос, музыка или гудок"]
+    assert r[1]["text"] == "Чьи это записи?" and r[2]["data"]["options"] == ["Алия, 6 лет", "Диас, 22 года", "Другой человек"]
 
-    good = [{"file_id": f["file_id"], "site": f["point"] or "unknown"} for f in sent[:2]]
-    plan = {"person_id": person["id"], "urgency": "routine", "specialist": "pediatrician", "tests": [], "summary": "Планово."}
-    claude.script = [call("analyze_files", {"person_id": person["id"], "files": good, "symptoms": []}),
-                     call("give_plan", plan, n=1), text("Вот что показали записи Алии.")]
-    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Это Алия"}, headers=h).json()["messages"]
-    assert [m["kind"] for m in r] == ["text", "analysis", "text", "plan"]
-    assert r[1]["data"]["person"] == "Алия"
-    assert not any(upload.iterdir()) if (upload := world.tmp / "uploads" / chat["id"]).exists() else True     # analysed files are gone
-    claude.script = [call("analyze_files", {"person_id": person["id"], "files": good, "symptoms": []}), text("Эти файлы уже проверены.")]
-    c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Ещё раз"}, headers=h)
-    answer = json.loads(claude.requests[-1]["messages"][-1]["content"][0]["content"])
-    assert answer["analyzed"] is False                                                  # a file is analysed once
-    valid_conversation(claude.requests[-1]["messages"])
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Алия, 6 лет"}, headers=h).json()
+    assert r["explain"] is True and [m["kind"] for m in r["messages"]] == ["text", "analysis"]
+    card = r["messages"][1]["data"]
+    assert card["person"] == "Алия" and [x["site"] for x in card["recordings"]] == ["AV", None]
+    assert claude.requests == []                                                       # the verdict before any words
+    assert not any((world.tmp / "uploads" / chat["id"]).iterdir())                     # analysed files are gone
+
+    claude.script = [call("ask", {"topic": "complaints", "person_id": alia["id"], "language": "ru"}, say="По звуку признаков не найдено.")]
+    words = c.post(f"/v1/chats/{chat['id']}/explain", headers=h).json()["messages"]
+    assert [m["kind"] for m in words] == ["text", "choices"]
+    assert words[0]["text"] == "По звуку признаков не найдено.\n\nЧто из этого замечали у ребёнка?"
+    assert words[1]["data"]["options"][0] == "Устаёт или потеет при кормлении или игре" and words[1]["data"]["options"][-1] == "Ничего из этого"
+    seen = claude.requests[-1]["messages"]
+    valid_conversation(seen)
+    assert "Чьи это записи?" in json.dumps(seen, ensure_ascii=False) and "Analysis result" in seen[-1]["content"]
+    assert c.post(f"/v1/chats/{chat['id']}/explain", headers=h).json()["messages"] == []                # once
     assert c.get("/v1/chats", headers=h).json()[0]["title"] == "Алия: проверка"
+
+
+def test_files_of_someone_new(world):
+    """"Другой человек": the assistant finds out who, saves them, analyses the waiting files; the answer comes as after the card."""
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    c.post("/v1/people", json={"name": "Диас", "relation": "self", "birth_year": date.today().year - 22}, headers=h)
+    r = c.post(f"/v1/chats/{chat['id']}/files", files=[("files", ("a.wav", wav(heart(seed=6)), "audio/wav"))], headers=h).json()
+    fid = r["messages"][0]["data"]["files"][0]["file_id"]
+    claude.script = [text("Как зовут и какого года рождения?")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Другой человек"}, headers=h).json()
+    assert "explain" not in r and "someone not saved in the family" in claude.requests[-1]["messages"][-1]["content"]
+    saved = lambda kw: call("analyze_files", {"person_id": json.loads(kw["messages"][-1]["content"][0]["content"])["person"]["id"],
+                                              "file_ids": [fid], "symptoms": []}, n=1)
+    claude.script = [call("save_person", {"person_id": None, "name": "Мама", "relation": "other", "birth_year": 1965, "birth_month": None}),
+                     saved, text("Вот что показала запись мамы.")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Мама, 1965"}, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["text", "person", "analysis", "text"] and r[2]["data"]["person"] == "Мама"
+    valid_conversation(claude.requests[-1]["messages"])
+
+
+def test_files_before_the_family_and_files_that_are_not_a_heart(world):
+    """Nobody saved yet: the assistant asks whose at once and cannot analyse before the answer. No file that can be analysed: the
+    assistant says why, and nobody is asked whose they are."""
+    c, claude = world.c, world.claude
+    h = login(c)
+    chat = c.post("/v1/chats", headers=h).json()
+    claude.script = [call("analyze_files", {"person_id": "x", "file_ids": ["nope"], "symptoms": []}), text("Чьи это записи?")]
+    r = c.post(f"/v1/chats/{chat['id']}/files", files=[("files", ("a.wav", wav(heart(seed=7)), "audio/wav"))], headers=h).json()
+    assert [m["kind"] for m in r["messages"]] == ["files", "text"]
+    assert "Nobody is saved in the family" in claude.requests[0]["messages"][-1]["content"]
+    refused = json.loads(claude.requests[-1]["messages"][-1]["content"][0]["content"])
+    assert refused["analyzed"] is False and "ask whose" in refused["reason"]                 # not on a guess
+
+    other = c.post("/v1/chats", headers=h).json()
+    claude.script = [text("Это не похоже на запись сердца.")]
+    noise = [("files", (f"{k}.wav", wav(x, sr=8000), "audio/wav")) for k, x in sounds_that_are_not_a_heart().items()]
+    r = c.post(f"/v1/chats/{other['id']}/files", files=noise, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["files", "text"] and all(f["problem"] for f in r[0]["data"]["files"])
+    assert "No file can be analysed" in claude.requests[-1]["messages"][-1]["content"]
+
+
+def test_fixed_questions_and_the_language_of_the_app_question(world):
+    """The complaints are asked with fixed words for the age and the language; the app's own question follows the language the
+    person writes in, not the interface."""
+    c, claude = world.c, world.claude
+    h = {**login(c), "Accept-Language": "kk"}
+    y = date.today().year
+    dias = c.post("/v1/people", json={"name": "Диас", "relation": "self", "birth_year": y - 22}, headers=h).json()
+    chat = c.post("/v1/chats", headers=h).json()
+    claude.script = [call("ask", {"topic": "complaints", "person_id": dias["id"], "language": "kk"})]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Сәлем, жүрегімді тексергім келеді"}, headers=h).json()["messages"]
+    assert [m["kind"] for m in r] == ["text", "text", "choices"]
+    assert r[1]["text"] == "Мыналардың қайсысы мазалайды?" and r[2]["data"]["options"][0] == "Кеудедегі ауырсыну немесе қысылу"
+    assert r[2]["data"]["multiple"] and r[2]["data"]["options"][-1] == "Ешқайсысы"
+    assert len(claude.requests) == 1                                       # the turn ends at the buttons: the person answers
+    files = [("files", ("a.wav", wav(heart(seed=8)), "audio/wav"))]
+    r = c.post(f"/v1/chats/{chat['id']}/files", files=files, headers=h).json()["messages"]
+    assert r[1]["text"] == "Бұл кімнің жазбалары?" and r[2]["data"]["options"] == ["Диас, 22 жас", "Басқа адам"]
+
+    ru = c.post("/v1/chats", headers=h).json()
+    claude.script = [text("Кого проверяем?")]
+    c.post(f"/v1/chats/{ru['id']}/messages", json={"text": "Здравствуйте"}, headers=h)
+    r = c.post(f"/v1/chats/{ru['id']}/files", files=files, headers=h).json()["messages"]
+    assert r[1]["text"] == "Чьи это записи?" and r[2]["data"]["options"] == ["Диас, 22 года", "Другой человек"]
 
 
 def test_tool_schemas_follow_the_api_rules():

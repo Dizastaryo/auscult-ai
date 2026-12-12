@@ -49,6 +49,8 @@ class Quality(str, Enum):
     silent = "silent"
     clipped = "clipped"
     weak_rhythm = "weak_rhythm"          # warning only: also true for arrhythmia, so never a reason to reject
+    not_heart = "not_heart"              # a voice, music, a tone or a noise without beats (audio.heart_check): not analysed
+    compressed = "compressed"            # warning only: a lossy format (M4A, MP3...) may have lost the quiet low sounds
 
 
 class Zone(str, Enum):

@@ -12,6 +12,28 @@ final class AudioInfoTests: XCTestCase {
         XCTAssertNil(AudioInfo.check(WAV.make(seconds: 20)).1)
     }
 
+    func testPhoneFormatsAreLeftToTheServer() {
+        // the first bytes of what phones and stethoscope apps save; the length is measured by the server
+        let m4a = Data([0, 0, 0, 0x20] + Array("ftypM4A ".utf8) + [UInt8](repeating: 0, count: 8))
+        let mp3 = Data(Array("ID3".utf8) + [4, 0, 0, 0, 0, 0, 0])
+        let frame = Data([0xFF, 0xFB, 0x90, 0x64] + [UInt8](repeating: 0, count: 8))
+        let adts = Data([0xFF, 0xF1, 0x50, 0x80] + [UInt8](repeating: 0, count: 8))
+        let ogg = Data(Array("OggS".utf8) + [UInt8](repeating: 0, count: 8))
+        let caf = Data(Array("caff".utf8) + [UInt8](repeating: 0, count: 8))
+        let amr = Data(Array("#!AMR\n".utf8) + [UInt8](repeating: 0, count: 8))
+        for (data, format) in [(m4a, AudioInfo.Format.m4a), (mp3, .mp3), (frame, .mp3), (adts, .aac), (ogg, .ogg), (caf, .caf), (amr, .amr)] {
+            let (info, problem) = AudioInfo.check(data)
+            XCTAssertEqual(info?.format, format)
+            XCTAssertNil(problem)                                        // not refused here: the server judges it
+            XCTAssertNil(info?.seconds)
+        }
+        XCTAssertTrue(AudioInfo.Format.m4a.lossy && AudioInfo.Format.mp3.lossy && !AudioInfo.Format.wav.lossy && !AudioInfo.Format.flac.lossy)
+        XCTAssertEqual(Texts.fileInfo(AudioInfo.read(m4a)), "M4A")
+        XCTAssertEqual(Texts.fileInfo(AudioInfo.read(WAV.make(seconds: 20))), Texts.seconds(20))
+        XCTAssertEqual(Multipart.audioType("Запись.M4A"), "audio/mp4")
+        XCTAssertEqual(AudioInfo.check(Data("%PDF-1.7".utf8)).1, .notAudio)
+    }
+
     func testLimitsMatchTheServer() {
         XCTAssertEqual(AudioInfo.check(WAV.make(seconds: 4)).1, .tooShort)
         XCTAssertEqual(AudioInfo.check(WAV.make(seconds: 121, rate: 2000)).1, .tooLong)

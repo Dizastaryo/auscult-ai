@@ -20,6 +20,23 @@ public enum Texts {
         return tokens.reversed().lazy.compactMap { aliases[String($0)] }.first
     }
 
+    /// Where to put the stethoscope, in words for someone who never counted ribs (the card for recordings).
+    public static func siteHint(_ s: Site) -> String {
+        switch s {
+        case .AV: return L("справа от грудины, на 2 пальца ниже ключицы")
+        case .PV: return L("слева от грудины, на 2 пальца ниже ключицы")
+        case .TV: return L("слева у нижнего края грудины")
+        case .MV: return L("чуть ниже левого соска")
+        }
+    }
+
+    /// What is known about a picked file: its length, and the format when it is lossy or measured by the server only.
+    public static func fileInfo(_ info: AudioInfo?) -> String {
+        guard let info else { return "" }
+        guard let s = info.seconds else { return info.format.name }
+        return info.format.lossy ? "\(seconds(s)) · \(info.format.name)" : seconds(s)
+    }
+
     public static func siteWhere(_ s: Site) -> String {
         switch s {
         case .AV: return L("2-е межреберье справа от грудины")
@@ -30,7 +47,8 @@ public enum Texts {
     }
 
     public static func quality(_ codes: [String]) -> (text: String, good: Bool) {
-        let names = ["ok": L("хорошая"), "too_short": L("короткая"), "silent": L("тихая"), "clipped": L("перегружена"), "weak_rhythm": L("слабый ритм")]
+        let names = ["ok": L("хорошая"), "too_short": L("короткая"), "silent": L("тихая"), "clipped": L("перегружена"), "weak_rhythm": L("слабый ритм"),
+                     "not_heart": L("не похоже на сердце"), "compressed": L("сжатый формат")]
         let good = codes == ["ok"]
         return (codes.compactMap { names[$0] }.joined(separator: ", "), good)
     }

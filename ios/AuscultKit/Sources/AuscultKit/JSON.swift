@@ -31,6 +31,12 @@ public enum JSONValue: Codable, Equatable, Sendable {
         }
     }
 
+    /// A typed payload as the server would send it (snake_case keys): for a message shown before the server answered.
+    public static func from<T: Encodable>(_ value: T) -> JSONValue? {
+        guard let data = try? JSONCoding.encoder.encode(value) else { return nil }
+        return try? JSONCoding.decoder.decode(JSONValue.self, from: data)
+    }
+
     /// Re-reads this value as a typed payload (snake_case keys, the server's dates).
     public func decode<T: Decodable>(_ type: T.Type) -> T? {
         guard let data = try? JSONCoding.encoder.encode(self) else { return nil }

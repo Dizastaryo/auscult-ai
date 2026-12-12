@@ -85,7 +85,11 @@ public actor MockServer: Transport {
             chats[p[2]] = nil
             return empty()
         case ("POST", "chats", 4) where p[3] == "messages":
-            return ok(NewMessages(messages: say(body["text"] as? String ?? "", in: p[2])))
+            let text = body["text"] as? String ?? ""
+            if let whose = chats[p[2]]?.messages.last?.choices?.whose, let id = whose[text], let person = people.first(where: { $0.id == id }) {
+                return ok(answerWhose(text, person, in: p[2]))
+            }
+            return ok(NewMessages(messages: say(text, in: p[2])))
         case ("POST", "chats", 4) where p[3] == "check":
             let person = people.first { $0.id == body["person_id"] as? String } ?? people[1]
             return ok(NewMessages(messages: [msg(p[2], "user", .text, "Хочу проверить: \(person.name).")] + request(person, in: p[2])))
@@ -100,10 +104,14 @@ public actor MockServer: Transport {
         case ("POST", "chats", 4) where p[3] == "files":
             let form = r.body.map { String(decoding: $0, as: UTF8.self) } ?? ""
             let names = form.components(separatedBy: "filename=\"").dropFirst().compactMap { $0.components(separatedBy: "\"").first }
-            let files = names.map { SentFiles.File(fileId: UUID().uuidString, name: $0, seconds: 22, point: Texts.site(fromFileName: $0), problem: nil) }
+            let files = names.map { SentFiles.File(fileId: UUID().uuidString, name: $0, seconds: 22, point: Texts.site(fromFileName: $0), problem: nil,
+                                                   compressed: !$0.lowercased().hasSuffix(".wav")) }
+            // as the server: the question is the app's, the family as buttons with ages, and "Другой человек"
+            let labels = people.map { "\($0.name), \($0.age)" } + ["Другой человек"]
+            let whose = Dictionary(uniqueKeysWithValues: zip(labels, people.map(\.id) + ["other"]))
             let out = [msg(p[2], "user", .files, nil, data: SentFiles(files: files)),
-                       msg(p[2], "assistant", .text, "Записи получены. Чьи они?"),
-                       msg(p[2], "assistant", .choices, nil, data: Choices(options: people.map(\.name) + ["Добавить"], multiple: false))]
+                       msg(p[2], "assistant", .text, "Чьи это записи?"),
+                       msg(p[2], "assistant", .choices, nil, data: Choices(options: labels, multiple: false, whose: whose))]
             append(out, to: p[2])
             return ok(NewMessages(messages: out))
         case ("POST", "chats", 4) where p[3] == "explain":
@@ -151,6 +159,21 @@ public actor MockServer: Transport {
         }
         append(out, to: chatId)
         return out
+    }
+
+    /// A name under "Чьи это записи?": the models listen at once; the verdict now, the assistant's words on /explain.
+    private func answerWhose(_ text: String, _ person: Person, in chatId: String) -> NewMessages {
+        let files = chats[chatId]?.messages.last(where: { $0.kind == .files })?.sentFiles?.files ?? []
+        setPerson(person, chatId)
+        chats[chatId]?.pending = Pending(personId: person.id, symptoms: [])
+        let all = analyse(chat: chatId, sites: files.compactMap(\.point), files: max(files.count, 1))
+        guard all.count >= 2 else { return NewMessages(messages: []) }
+        let mine = msg(chatId, "user", .text, text)
+        chats[chatId]?.messages.removeAll { $0.id == all[0].id }
+        let at = max(0, (chats[chatId]?.messages.count ?? 0) - (all.count - 1))      // before the verdict and the words after it
+        chats[chatId]?.messages.insert(mine, at: at)
+        explanations[chatId] = Array(all.dropFirst(2))
+        return NewMessages(messages: [mine, all[1]], explain: true)
     }
 
     private func request(_ person: Person, in chatId: String, lead: String = "") -> [Message] {

@@ -1,6 +1,6 @@
 {
  "error": {
   "code": "unreadable_audio",
-  "message": "Файл не похож на аудиозапись WAV или FLAC."
+  "message": "Файл не похож на звукозапись. Подойдут WAV, FLAC, M4A, MP3 и другие форматы звука."
  }
 }

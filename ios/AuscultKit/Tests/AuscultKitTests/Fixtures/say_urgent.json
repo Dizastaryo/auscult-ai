@@ -1,15 +1,15 @@
 {
  "messages": [
   {
-   "id": 13,
+   "id": 19,
    "role": "user",
    "kind": "text",
    "text": "Давит в груди",
    "data": null,
-   "created_at": "2026-12-12T14:28:27.395862+00:00"
+   "created_at": "2026-12-12T18:30:54.905166+00:00"
   },
   {
-   "id": 14,
+   "id": 20,
    "role": "assistant",
    "kind": "urgent",
    "text": null,
@@ -18,15 +18,15 @@
      "chest_pain"
     ]
    },
-   "created_at": "2026-12-12T14:28:27.411964+00:00"
+   "created_at": "2026-12-12T18:30:54.918663+00:00"
   },
   {
-   "id": 15,
+   "id": 21,
    "role": "assistant",
    "kind": "text",
    "text": "Позвоните 103.",
    "data": null,
-   "created_at": "2026-12-12T14:28:27.411964+00:00"
+   "created_at": "2026-12-12T18:30:54.918663+00:00"
   }
  ]
 }

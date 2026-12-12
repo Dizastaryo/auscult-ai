@@ -174,9 +174,9 @@ public final class API: Sendable {
     public func chat(_ id: String) async throws -> ChatDetail { try await call("GET", "/v1/chats/\(id)") }
     public func deleteChat(_ id: String) async throws { _ = try await raw("DELETE", "/v1/chats/\(id)") }
 
-    public func say(_ text: String, in chatId: String) async throws -> [Message] {
-        let out: NewMessages = try await call("POST", "/v1/chats/\(chatId)/messages", json: ["text": text])
-        return out.messages
+    /// A message; when it answered "Чьи это записи?", the verdict comes back first and `explain` asks for the assistant's words.
+    public func say(_ text: String, in chatId: String) async throws -> NewMessages {
+        try await call("POST", "/v1/chats/\(chatId)/messages", json: ["text": text])
     }
 
     public func check(personId: String, symptoms: [String], in chatId: String) async throws -> [Message] {
@@ -190,7 +190,7 @@ public final class API: Sendable {
         let ordered = files.sorted { $0.site.number < $1.site.number }
         form.field("sites", ordered.map(\.site.rawValue).joined(separator: ","))
         for f in ordered {
-            form.file("files", name: f.fileName, type: f.fileName.lowercased().hasSuffix(".flac") ? "audio/flac" : "audio/wav", data: f.data)
+            form.file("files", name: f.fileName, type: Multipart.audioType(f.fileName), data: f.data)
         }
         // the verdict comes back as soon as the models are done; the assistant's words follow (explain)
         let out: NewMessages = try await call("POST", "/v1/chats/\(chatId)/recordings?explain=later", headers: ["Content-Type": form.contentType],
@@ -203,7 +203,7 @@ public final class API: Sendable {
         var form = Multipart()
         form.field("text", text)
         for f in files {
-            form.file("files", name: f.name, type: f.name.lowercased().hasSuffix(".flac") ? "audio/flac" : "audio/wav", data: f.data)
+            form.file("files", name: f.name, type: Multipart.audioType(f.name), data: f.data)
         }
         let out: NewMessages = try await call("POST", "/v1/chats/\(chatId)/files", headers: ["Content-Type": form.contentType], body: form.finish())
         return out.messages
@@ -299,6 +299,23 @@ public struct Multipart {
     public mutating func finish() -> Data {
         data.append("--\(boundary)--\r\n")
         return data
+    }
+
+    /// The content type of a sound file by its name; the server reads the bytes, this is only for what a proxy or a log shows.
+    public static func audioType(_ name: String) -> String {
+        switch name.lowercased().split(separator: ".").last.map(String.init) ?? "" {
+        case "flac": return "audio/flac"
+        case "mp3": return "audio/mpeg"
+        case "m4a", "mp4", "aac", "mov": return "audio/mp4"
+        case "ogg", "opus": return "audio/ogg"
+        case "caf": return "audio/x-caf"
+        case "aif", "aiff": return "audio/aiff"
+        case "amr": return "audio/amr"
+        case "3gp": return "audio/3gpp"
+        case "webm": return "audio/webm"
+        case "wav": return "audio/wav"
+        default: return "application/octet-stream"
+        }
     }
 }
 

@@ -235,7 +235,7 @@ private struct Footer: View {
                     typing.wrappedValue = false
                     router.pick(chat.activeRequest != nil ? .any : .chat)       // an open card is the obvious place for the files
                 })
-                TextField(!chat.outbox.isEmpty ? L("Чьи записи, из какой точки…") : chat.activeRequest != nil ? L("Вопрос о записи") : L("Сообщение"),
+                TextField(!chat.outbox.isEmpty ? L("Пара слов к записям, если нужно…") : chat.activeRequest != nil ? L("Вопрос о записи") : L("Сообщение"),
                           text: $chat.draft, axis: .vertical)
                     .font(Typo.sans(16)).lineLimit(1...5).focused(typing)
                     .padding(.vertical, 10)
@@ -279,7 +279,7 @@ private struct Outbox: View {
                         Image(systemName: "waveform").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.brand)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(f.name).font(Typo.sans(13, .medium)).lineLimit(1).truncationMode(.middle)
-                            Text(Texts.seconds(f.info?.seconds ?? 0)).font(Typo.mono(11)).foregroundStyle(Palette.ink3)
+                            Text(Texts.fileInfo(f.info)).font(Typo.mono(11)).foregroundStyle(Palette.ink3)
                         }
                         Button { app.chat.removeFromOutbox(f.id) } label: {
                             Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Palette.ink3).frame(width: 44, height: 44)
@@ -384,6 +384,7 @@ private struct SentFilesView: View {
         var parts: [String] = []
         if let seconds = f.seconds { parts.append(Texts.seconds(seconds)) }
         if let point = f.point { parts.append(Texts.siteName(point)) }
+        if f.compressed == true { parts.append(L("сжатый формат")) }
         return parts.joined(separator: " · ")
     }
 

@@ -71,9 +71,13 @@ private struct PointRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(Texts.siteName(site)).font(Typo.sans(15, .medium))
                 if let a = attachment {
-                    Text("\(a.fileName) · \(Texts.seconds(a.info?.seconds ?? 0))").font(Typo.mono(12)).foregroundStyle(Palette.ink3).lineLimit(1).truncationMode(.middle)
+                    Text([a.fileName, Texts.fileInfo(a.info)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(Typo.mono(12)).foregroundStyle(Palette.ink3).lineLimit(1).truncationMode(.middle)
+                } else if let problem {
+                    Text(problem.label).font(Typo.sans(12)).foregroundStyle(Palette.signs)
                 } else {
-                    Text(problem?.label ?? L("не обязательно")).font(Typo.sans(12)).foregroundStyle(problem == nil ? Palette.ink3 : Palette.signs)
+                    // where to put the stethoscope, in plain words: few people know where "2-е межреберье" is
+                    Text(Texts.siteHint(site)).font(Typo.sans(12)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 4)

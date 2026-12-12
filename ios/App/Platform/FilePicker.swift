@@ -13,8 +13,8 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
     static let shared = FilePicker()
     private var done: (([URL]) -> Void)?
 
-    /// Shows the picker over whatever is on screen: any file (WAV or FLAC is checked later, with words a person understands), several at
-    /// once. `done` gets the copies; it is not called if the person closes the picker.
+    /// Shows the picker over whatever is on screen: any file (the format, and whether it is a heart at all, are checked later, with words
+    /// a person understands), several at once. `done` gets the copies; it is not called if the person closes the picker.
     func present(_ done: @escaping ([URL]) -> Void) {
         guard let top = Self.topController(), !(top is UIDocumentPickerViewController) else { return }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)

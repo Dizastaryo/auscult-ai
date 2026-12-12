@@ -1,0 +1,67 @@
+{
+ "messages": [
+  {
+   "id": 13,
+   "role": "user",
+   "kind": "files",
+   "text": null,
+   "data": {
+    "files": [
+     {
+      "file_id": "4369a8828186",
+      "name": "AUD-20261212-WA0011.wav",
+      "seconds": 20.0,
+      "problem": null,
+      "compressed": false,
+      "point": null
+     },
+     {
+      "file_id": "ed09ef0b9c4f",
+      "name": "alia_MV.wav",
+      "seconds": 20.0,
+      "problem": null,
+      "compressed": false,
+      "point": "MV"
+     },
+     {
+      "file_id": "2a6c847a91c5",
+      "name": "notes.txt",
+      "seconds": null,
+      "problem": "это не звукозапись",
+      "compressed": false,
+      "point": null
+     }
+    ]
+   },
+   "created_at": "2026-12-12T18:30:54.375356+00:00"
+  },
+  {
+   "id": 14,
+   "role": "assistant",
+   "kind": "text",
+   "text": "Чьи это записи?",
+   "data": null,
+   "created_at": "2026-12-12T18:30:54.379406+00:00"
+  },
+  {
+   "id": 15,
+   "role": "assistant",
+   "kind": "choices",
+   "text": null,
+   "data": {
+    "options": [
+     "Айгерим, 34 года",
+     "Алия, 6 лет",
+     "Другой человек"
+    ],
+    "multiple": false,
+    "whose": {
+     "Айгерим, 34 года": "aee5089f91314b3596260adaee58297f",
+     "Алия, 6 лет": "3404d3d2dfda4b349c18eaf3630ad8e5",
+     "Другой человек": "other"
+    }
+   },
+   "created_at": "2026-12-12T18:30:54.379406+00:00"
+  }
+ ]
+}

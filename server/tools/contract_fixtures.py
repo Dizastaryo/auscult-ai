@@ -84,6 +84,12 @@ def main() -> None:
         keep("chat", c.get(f"/v1/chats/{chat['id']}", headers=h))
         keep("chats", c.get("/v1/chats", headers=h))
 
+        paper = c.post("/v1/chats", headers=h).json()          # the paperclip: checked at once, "Чьи это записи?", the verdict first
+        files = [("files", ("AUD-20261212-WA0011.wav", wav(heart(seed=1)), "audio/wav")), ("files", ("alia_MV.wav", wav(heart(seed=2)), "audio/wav")),
+                 ("files", ("notes.txt", b"not audio", "text/plain"))]
+        whose = keep("files_whose", c.post(f"/v1/chats/{paper['id']}/files", files=files, headers=h))
+        keep("say_whose", c.post(f"/v1/chats/{paper['id']}/messages", json={"text": whose["messages"][2]["data"]["options"][0]}, headers=h))
+
         adult_chat = c.post("/v1/chats", headers=h).json()
         claude.script = [call("report_symptoms", {"symptoms": ["chest_pain"], "risk_factors": [], "summary": "Давит в груди полчаса."}), text("Позвоните 103.")]
         keep("say_urgent", c.post(f"/v1/chats/{adult_chat['id']}/messages", json={"text": "Давит в груди"}, headers=h))

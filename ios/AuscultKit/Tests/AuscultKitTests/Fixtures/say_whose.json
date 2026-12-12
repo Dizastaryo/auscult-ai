@@ -1,0 +1,55 @@
+{
+ "messages": [
+  {
+   "id": 16,
+   "role": "user",
+   "kind": "text",
+   "text": "Айгерим, 34 года",
+   "data": null,
+   "created_at": "2026-12-12T18:30:54.872136+00:00"
+  },
+  {
+   "id": 17,
+   "role": "assistant",
+   "kind": "analysis",
+   "text": null,
+   "data": {
+    "result_id": "115950be00ae437390850355688b4e82",
+    "person": "Айгерим",
+    "person_id": "aee5089f91314b3596260adaee58297f",
+    "created_at": "2026-12-12T18:30:54.859401+00:00",
+    "verdict": "unclear",
+    "model": "взрослая",
+    "reliability": "limited",
+    "urgent_symptoms": [],
+    "recordings": [
+     {
+      "site": null,
+      "used": true,
+      "quality": [
+       "ok"
+      ]
+     },
+     {
+      "site": "MV",
+      "used": true,
+      "quality": [
+       "ok"
+      ]
+     }
+    ],
+    "adult": {
+     "pumping_function": "unclear",
+     "rhythm": "regular",
+     "pulse_bpm": 72,
+     "pulse_flag": null
+    },
+    "branch": "adult",
+    "age_years": 34.4,
+    "symptoms": []
+   },
+   "created_at": "2026-12-12T18:30:54.872136+00:00"
+  }
+ ],
+ "explain": true
+}

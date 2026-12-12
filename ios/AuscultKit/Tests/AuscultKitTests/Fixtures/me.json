@@ -1,16 +1,16 @@
 {
  "user": {
-  "id": "cc5b4a47eb2d4ea78614bbe15bf25ead",
+  "id": "b3a91bd77dd041c5ae1b9651890a9656",
   "phone": "+77011232145",
   "name": "Айгерим",
   "is_demo": false,
   "keep_audio": false,
-  "created_at": "2026-12-12T14:28:26.476720+00:00",
+  "created_at": "2026-12-12T18:30:53.230779+00:00",
   "consent": null
  },
  "people": [
   {
-   "id": "fae0b972bd724b7d8d563bb9e82d933b",
+   "id": "aee5089f91314b3596260adaee58297f",
    "name": "Айгерим",
    "relation": "self",
    "birth_year": 1992,
@@ -22,7 +22,7 @@
    "reliability": "limited"
   },
   {
-   "id": "63cad8b7daca46c096303eaf2e327949",
+   "id": "3404d3d2dfda4b349c18eaf3630ad8e5",
    "name": "Алия",
    "relation": "child",
    "birth_year": 2020,

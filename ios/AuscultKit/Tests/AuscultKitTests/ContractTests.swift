@@ -76,6 +76,28 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(urgent.compactMap(\.urgent).first?.reasons, ["chest_pain"])
     }
 
+    /// The paperclip, as the server answers it: each file checked at once, "Чьи это записи?" with the family as buttons, and on a name
+    /// the verdict first, with `explain` asking for the assistant's words.
+    func testPaperclipFlowDecodes() throws {
+        let files = try decode(NewMessages.self, "files_whose")
+        XCTAssertNil(files.explain)
+        XCTAssertEqual(files.messages.map(\.kind), [.files, .text, .choices])
+        let sent = try XCTUnwrap(files.messages[0].sentFiles).files
+        XCTAssertEqual(sent.map(\.point), [nil, .MV, nil])
+        XCTAssertEqual(sent.map { $0.problem == nil }, [true, true, false])
+        XCTAssertEqual(sent.first?.compressed, false)
+        XCTAssertEqual(files.messages[1].text, "Чьи это записи?")
+        let whose = try XCTUnwrap(files.messages[2].choices)
+        XCTAssertEqual(whose.options, ["Айгерим, 34 года", "Алия, 6 лет", "Другой человек"])
+        XCTAssertEqual(whose.whose?["Другой человек"], "other")
+        XCTAssertNotNil(whose.whose?["Алия, 6 лет"])
+
+        let verdict = try decode(NewMessages.self, "say_whose")
+        XCTAssertEqual(verdict.explain, true)
+        XCTAssertEqual(verdict.messages.map(\.kind), [.text, .analysis])
+        XCTAssertEqual(verdict.messages[1].card?.person, "Айгерим")
+    }
+
     func testHistoryAndResults() throws {
         let chats = try decode([ChatSummary].self, "chats")
         XCTAssertEqual(chats.count, 1)
@@ -95,7 +117,7 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(adult.analysis.branch, .adult)
         XCTAssertEqual(adult.card.adult?.rhythm, "regular")
         XCTAssertNotNil(adult.analysis.adult?.pulse.bpm)
-        XCTAssertEqual(try decode([ResultCard].self, "results").count, 2)
+        XCTAssertEqual(try decode([ResultCard].self, "results").count, 3)       // the card, the paperclip, the adult check
     }
 
     func testServerErrorBecomesAReadableMessage() async throws {

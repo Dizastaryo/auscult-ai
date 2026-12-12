@@ -14,6 +14,8 @@ from cardio import dsp
 from cardio.config import SAMPLE_RATE, TYPES
 from cardio.model import AdultNet, HeartNet
 from heartapi.app import create_app
+from heartapi.audio import decode
+from heartapi.schemas import Quality
 from heartapi.engine import BINS, RhythmModel, attention_map, window_starts
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -159,10 +161,61 @@ def test_clipped_recording(client):
     assert a["recordings"][1]["quality"] == ["clipped"] and not a["recordings"][1]["used"]
 
 
-def test_noise_only_is_flagged_weak_rhythm(client):
-    noise = (0.3 * np.random.default_rng(0).standard_normal(4000 * 20)).astype(np.float32)
-    a = post(client, 50 * 12, wav(noise)).json()
-    assert "weak_rhythm" in a["recordings"][0]["quality"] and a["recordings"][0]["used"]
+def sounds_that_are_not_a_heart(sr=8000, seconds=12, seed=0) -> dict:
+    """Noise, a tone, and a voice: a pitch gliding around 140 Hz with its harmonics, in syllables with pauses."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(sr * seconds) / sr
+    phase = 2 * np.pi * np.cumsum(140 + 20 * np.sin(2 * np.pi * 0.7 * t)) / sr
+    voice = sum(np.sin(k * phase) / k for k in range(1, 12)) * (np.sin(2 * np.pi * 2.5 * t) > 0)
+    out = {"no_beats": rng.standard_normal(len(t)), "voice": voice, "tone": np.sin(2 * np.pi * 150 * t)}
+    return {k: (0.3 * x / np.abs(x).max()).astype(np.float32) for k, x in out.items()}
+
+
+def test_sounds_that_are_not_a_heart_are_turned_away(client):
+    """A voice, a tone and a noise without beats are not analysed (audio.heart_check); a heart is, also with an irregular rhythm
+    or a murmur. Only noise: the analysis is refused with its own code."""
+    for why, x in sounds_that_are_not_a_heart().items():
+        d = decode(wav(x, sr=8000))
+        assert Quality.not_heart in d.quality and not d.usable and d.not_heart == ("voice" if why == "tone" else why), why
+    for x in [heart(), heart(jitter=0.35, seed=4), heart(murmur=True, seed=5)]:
+        d = decode(wav(x))
+        assert Quality.not_heart not in d.quality and d.usable
+    r = post(client, 50 * 12, wav(sounds_that_are_not_a_heart()["no_beats"], sr=8000))
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "not_heart")
+    a = post(client, 50 * 12, wav(heart()), wav(sounds_that_are_not_a_heart()["voice"], sr=8000)).json()
+    assert [r["used"] for r in a["recordings"]] == [True, False] and a["recordings"][1]["quality"] == ["not_heart"]
+
+
+def encode(x: np.ndarray, sr: int, kind: str) -> bytes:
+    """A recording as a phone or a stethoscope app saves it: M4A (AAC), MP3, Opus."""
+    import av
+    container, codec = {"m4a": ("ipod", "aac"), "mp3": ("mp3", "libmp3lame"), "opus": ("ogg", "libopus")}[kind]
+    rate = 48000 if kind == "opus" else sr
+    if rate != sr:
+        from scipy.signal import resample_poly
+        x = resample_poly(x, rate, sr)
+    x = (0.7 * x / np.abs(x).max()).astype(np.float32)
+    out = io.BytesIO()
+    with av.open(out, mode="w", format=container) as box:
+        st = box.add_stream(codec, rate=rate)
+        st.layout = "mono"
+        for i in range(0, len(x), 1024):
+            fr = av.AudioFrame.from_ndarray(x[i:i + 1024].reshape(1, -1), format="flt", layout="mono")
+            fr.sample_rate = rate
+            for packet in st.encode(fr):
+                box.mux(packet)
+        for packet in st.encode(None):
+            box.mux(packet)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("kind", ["m4a", "mp3", "opus"])
+def test_phone_formats_are_read_with_a_warning(client, kind):
+    """Lossy formats are read (libsndfile or FFmpeg), analysed, and marked compressed; a file in an unknown container is not audio."""
+    d = decode(encode(heart(sr=44100), 44100, kind))
+    assert d.usable and Quality.compressed in d.quality and abs(d.duration - 20) < 0.2
+    a = post(client, 60, encode(heart(sr=44100), 44100, kind)).json()
+    assert a["recordings"][0]["used"] and "compressed" in a["recordings"][0]["quality"]
 
 
 # ---- refusals: every one in the same shape, with a code the app can translate

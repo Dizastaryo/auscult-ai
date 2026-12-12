@@ -1,15 +1,23 @@
 import Foundation
 
 /// What can be told about a recording before it is sent: format, rate, length. Only the headers are read, the sound itself is judged
-/// by the server. Limits match the server (heartapi/audio.py, analysis.py).
+/// by the server (is it a heart at all, too). WAV and FLAC are measured here; the formats phones and stethoscope apps write (M4A, MP3,
+/// OGG/Opus, CAF, AIFF, AMR, WebM) are recognised by their first bytes and measured by the server. Limits match the server
+/// (heartapi/audio.py, analysis.py).
 public struct AudioInfo: Equatable, Sendable {
-    public enum Format: String, Sendable { case wav, flac }
+    public enum Format: String, Sendable {
+        case wav, flac, m4a, aac, mp3, ogg, caf, aiff, amr, webm
+
+        /// Compressed with losses: analysed, with a warning that quiet low sounds may be gone.
+        public var lossy: Bool { ![.wav, .flac, .caf, .aiff].contains(self) }
+        public var name: String { rawValue.uppercased() }
+    }
     public enum Problem: Equatable, Sendable {
         case notAudio, tooShort, tooLong, lowRate, tooLarge
 
         public var text: String {
             switch self {
-            case .notAudio: return L("Это не WAV и не FLAC. Сохраните запись в одном из этих форматов.")
+            case .notAudio: return L("Это не звукозапись. Подойдут WAV, FLAC, M4A, MP3 и другие форматы звука.")
             case .tooShort: return L("Запись короче 5 секунд. Нужно 20–30 секунд.")
             case .tooLong: return L("Запись длиннее 2 минут. Обрежьте её до 20–30 секунд.")
             case .lowRate: return L("Частота записи ниже 2000 Гц: модель её не услышит.")
@@ -32,11 +40,11 @@ public struct AudioInfo: Equatable, Sendable {
     public static let minSeconds = 5.0, maxSeconds = 120.0, minRate = 2000, maxBytes = 12 * 1024 * 1024
 
     public var format: Format
-    public var sampleRate: Int
-    public var channels: Int
-    public var seconds: Double
+    public var sampleRate: Int?              // nil: measured by the server (a format whose header is not read here)
+    public var channels: Int?
+    public var seconds: Double?
 
-    public init(format: Format, sampleRate: Int, channels: Int, seconds: Double) {
+    public init(format: Format, sampleRate: Int? = nil, channels: Int? = nil, seconds: Double? = nil) {
         self.format = format
         self.sampleRate = sampleRate
         self.channels = channels
@@ -47,9 +55,9 @@ public struct AudioInfo: Equatable, Sendable {
     public static func check(_ data: Data) -> (AudioInfo?, Problem?) {
         guard let info = read(data) else { return (nil, .notAudio) }
         if data.count > maxBytes { return (info, .tooLarge) }
-        if info.sampleRate < minRate { return (info, .lowRate) }
-        if info.seconds < minSeconds { return (info, .tooShort) }
-        if info.seconds > maxSeconds { return (info, .tooLong) }
+        if let rate = info.sampleRate, rate < minRate { return (info, .lowRate) }
+        if let s = info.seconds, s < minSeconds { return (info, .tooShort) }
+        if let s = info.seconds, s > maxSeconds { return (info, .tooLong) }
         return (info, nil)
     }
 
@@ -57,6 +65,19 @@ public struct AudioInfo: Equatable, Sendable {
         let b = [UInt8](data.prefix(1 << 16))
         if b.count >= 12, ascii(b, 0, 4) == "RIFF", ascii(b, 8, 4) == "WAVE" { return wav(data) }
         if b.count >= 42, ascii(b, 0, 4) == "fLaC" { return flac(b) }
+        return container(b).map { AudioInfo(format: $0) }
+    }
+
+    /// The formats whose length needs decoding, by their first bytes.
+    static func container(_ b: [UInt8]) -> Format? {
+        if b.count >= 12, ascii(b, 4, 4) == "ftyp" { return .m4a }                              // M4A, MP4, MOV, 3GP
+        if b.count >= 3, ascii(b, 0, 3) == "ID3" { return .mp3 }
+        if b.count >= 4, b[0] == 0xFF, b[1] & 0xE0 == 0xE0 { return b[1] & 0x06 == 0 ? .aac : .mp3 }   // a frame: ADTS or MPEG audio
+        if b.count >= 4, ascii(b, 0, 4) == "OggS" { return .ogg }
+        if b.count >= 4, ascii(b, 0, 4) == "caff" { return .caf }
+        if b.count >= 12, ascii(b, 0, 4) == "FORM", ["AIFF", "AIFC"].contains(ascii(b, 8, 4)) { return .aiff }
+        if b.count >= 5, ascii(b, 0, 5) == "#!AMR" { return .amr }
+        if b.count >= 4, b[0] == 0x1A, b[1] == 0x45, b[2] == 0xDF, b[3] == 0xA3 { return .webm }
         return nil
     }
 
