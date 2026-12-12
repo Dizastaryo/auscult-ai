@@ -13,7 +13,7 @@ struct DrawerView: View {
         GeometryReader { g in
             let width = min(g.size.width * 0.84, 380)
             ZStack(alignment: .leading) {
-                Color(hex: 0x1F1A1C).opacity(router.drawer ? 0.28 : 0).ignoresSafeArea()
+                Palette.ink.opacity(router.drawer ? 0.28 : 0).ignoresSafeArea()
                     .onTapGesture { close() }
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
@@ -90,7 +90,7 @@ struct DrawerView: View {
                 .padding(.horizontal, 16)
                 .frame(width: width)
                 .background(Palette.paper.ignoresSafeArea())
-                .shadow(color: Color(hex: 0x1F1A1C).opacity(0.2), radius: 30, x: 20)
+                .shadow(color: Palette.ink.opacity(0.2), radius: 30, x: 20)
                 .offset(x: router.drawer ? min(0, drag) : -width - 40)
                 .gesture(DragGesture().updating($drag) { v, s, _ in s = v.translation.width }
                     .onEnded { v in if v.translation.width < -80 { close() } })

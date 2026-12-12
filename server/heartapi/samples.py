@@ -32,11 +32,11 @@ def page(data: dict) -> str:
         sets.append(f'<section><h2>{e(s["title"])}</h2><p>{e(s.get("note", ""))}</p>{files}</section>')
     return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tyńda · примеры записей</title><style>
-body{{font:16px/1.45 -apple-system,system-ui,sans-serif;background:#F6F1EA;color:#1F1A1C;margin:0;padding:24px 20px 48px;max-width:640px}}
-h1{{font:italic 500 30px Georgia,serif;margin:0 0 8px}} h2{{font-size:17px;margin:0 0 4px}} p{{color:#1f1a1cb0;margin:0 0 12px}}
-section{{background:#FFFCF7;border-radius:20px;padding:16px;margin-top:16px;box-shadow:0 6px 12px #4f291f12}}
-.f{{display:block;padding:12px 14px;margin-top:8px;border-radius:14px;background:#EEE6DA;color:#8E1B3F;text-decoration:none;font:14px ui-monospace,monospace}}
-small{{display:block;margin-top:24px;color:#1f1a1c8a}}</style></head><body>
+body{{font:16px/1.45 -apple-system,system-ui,sans-serif;background:#F4F6F9;color:#0F1B2A;margin:0;padding:24px 20px 48px;max-width:640px}}
+h1{{font:italic 500 30px Georgia,serif;margin:0 0 8px}} h2{{font-size:17px;margin:0 0 4px}} p{{color:#0f1b2ab0;margin:0 0 12px}}
+section{{background:#FFFFFF;border-radius:20px;padding:16px;margin-top:16px;box-shadow:0 6px 12px #0f2a4a14}}
+.f{{display:block;padding:12px 14px;margin-top:8px;border-radius:14px;background:#E8EDF3;color:#1D5FC2;text-decoration:none;font:14px ui-monospace,monospace}}
+small{{display:block;margin-top:24px;color:#0f1b2a8a}}</style></head><body>
 <h1>Примеры записей</h1><p>Нажмите на файл и сохраните его в «Файлы». Потом в Tyńda прикрепите его к нужной точке: номер точки есть в имени файла
 (AV — аортальная, PV — лёгочная, TV — трикуспидальная, MV — митральная).</p>{''.join(sets)}
 <small>{e(data.get("source", ""))}</small></body></html>"""

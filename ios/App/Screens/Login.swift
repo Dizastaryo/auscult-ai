@@ -81,7 +81,7 @@ private struct Start: View {
                         Logo(size: 64)
                             .frame(width: 112, height: 112)
                             .background(Palette.card, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
-                            .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.08), radius: 16, y: 8)
+                            .shadow(color: Palette.shadow.opacity(0.08), radius: 16, y: 8)
                             .onLongPressGesture(minimumDuration: 1) { sheet = .server }
                             .accessibilityAddTraits(.isButton)
                             .accessibilityHint("Удерживайте, чтобы указать адрес сервера")

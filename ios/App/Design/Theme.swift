@@ -1,19 +1,21 @@
 import AuscultKit
 import SwiftUI
 
-/// The mockup's palette: warm paper, one brand colour (wine), verdict colours reserved for verdicts, red only for "urgent".
+/// The palette of the mark (Tyńda: a white shield on blue): cool light paper, navy ink, one brand colour (the mark's blue),
+/// verdict colours reserved for verdicts, red only for "urgent".
 enum Palette {
-    static let paper = Color(hex: 0xF6F1EA)
-    static let paper2 = Color(hex: 0xEEE6DA)
-    static let card = Color(hex: 0xFFFCF7)
-    static let ink = Color(hex: 0x1F1A1C)
-    static let ink2 = Color(hex: 0x1F1A1C).opacity(0.74)
-    static let ink3 = Color(hex: 0x1F1A1C).opacity(0.54)
-    static let ink4 = Color(hex: 0x1F1A1C).opacity(0.14)
-    static let line = Color(hex: 0x1F1A1C).opacity(0.08)
-    static let brand = Color(hex: 0x8E1B3F)
-    static let brand2 = Color(hex: 0xB4284F)
-    static let brandSoft = Color(hex: 0x8E1B3F).opacity(0.07)
+    static let paper = Color(hex: 0xF4F6F9)
+    static let paper2 = Color(hex: 0xE8EDF3)
+    static let card = Color(hex: 0xFFFFFF)
+    static let ink = Color(hex: 0x0F1B2A)
+    static let ink2 = Color(hex: 0x0F1B2A).opacity(0.74)
+    static let ink3 = Color(hex: 0x0F1B2A).opacity(0.54)
+    static let ink4 = Color(hex: 0x0F1B2A).opacity(0.14)
+    static let line = Color(hex: 0x0F1B2A).opacity(0.08)
+    static let brand = Color(hex: 0x1D5FC2)
+    static let brand2 = Color(hex: 0x2F80ED)
+    static let brandSoft = Color(hex: 0x1D5FC2).opacity(0.07)
+    static let shadow = Color(hex: 0x0F2A4A)          // shadows tinted with the navy of the ink, never brown or pure black
     static let ok = Color(hex: 0x2E7A5F)
     static let unclear = Color(hex: 0x5A6E86)
     static let signs = Color(hex: 0xC4581B)
@@ -165,8 +167,8 @@ extension View {
     func cardStyle(radius: CGFloat = 22, padding: CGFloat = 16) -> some View {
         self.padding(padding)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.07), radius: 12, y: 6)
-            .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.05), radius: 1, y: 1)
+            .shadow(color: Palette.shadow.opacity(0.07), radius: 12, y: 6)
+            .shadow(color: Palette.shadow.opacity(0.05), radius: 1, y: 1)
     }
 
     func kicker() -> some View {
@@ -180,11 +182,11 @@ struct Avatar: View {
     var relation: String = "self"
 
     var body: some View {
-        let colors: [Color] = relation == "child" ? [Color(hex: 0xF3D9C9), Color(hex: 0xE7B99E)]
-            : relation == "other" ? [Color(hex: 0xDCD3E6), Color(hex: 0xBFB2D1)] : [Color(hex: 0xE9D3C4), Color(hex: 0xD9B9A6)]
+        let colors: [Color] = relation == "child" ? [Color(hex: 0xD5F1EC), Color(hex: 0xA8DDD4)]
+            : relation == "other" ? [Color(hex: 0xF5E7CC), Color(hex: 0xE8CFA0)] : [Color(hex: 0xDCE8F9), Color(hex: 0xB8CFF0)]
         Text(Texts.initial(name))
             .font(size > 60 ? Typo.serif(size * 0.38) : Typo.sans(size * 0.38, .semibold))
-            .foregroundStyle(relation == "other" ? Color(hex: 0x3E2F57) : Color(hex: 0x5B2F22))
+            .foregroundStyle(relation == "child" ? Color(hex: 0x0B5E57) : relation == "other" ? Color(hex: 0x6B4A12) : Color(hex: 0x1D4E89))
             .frame(width: size, height: size)
             .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
             .accessibilityHidden(true)
@@ -248,7 +250,7 @@ struct WhiteList<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) { content() }
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.07), radius: 12, y: 6)
+            .shadow(color: Palette.shadow.opacity(0.07), radius: 12, y: 6)
     }
 }
 

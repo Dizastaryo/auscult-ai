@@ -178,7 +178,7 @@ struct ResultCardView: View {
         .overlay(alignment: .top) { Rectangle().fill(color).frame(height: 4) }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .zoomSource("card-\(card.resultId)", in: zoom)
-        .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.08), radius: 12, y: 6)
+        .shadow(color: Palette.shadow.opacity(0.08), radius: 12, y: 6)
         .padding(.top, 4)
         .accessibilityElement(children: .contain)
     }

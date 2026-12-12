@@ -215,7 +215,7 @@ private struct Footer: View {
             .padding(6)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Palette.line))
-            .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.07), radius: 12, y: 6)
+            .shadow(color: Palette.shadow.opacity(0.07), radius: 12, y: 6)
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
         .animation(.easeOut(duration: 0.2), value: chat.notice)

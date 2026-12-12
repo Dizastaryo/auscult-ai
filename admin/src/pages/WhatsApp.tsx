@@ -63,7 +63,7 @@ export default function WhatsApp() {
             {b.state === 'qr' && b.qr && (
               <div className="wa-qr">
                 <div className="qr-box">
-                  <QRCodeSVG value={b.qr} size={232} level="M" marginSize={2} bgColor="#FFFCF7" fgColor="#1F1A1C" />
+                  <QRCodeSVG value={b.qr} size={232} level="M" marginSize={2} bgColor="#FFFFFF" fgColor="#0F1B2A" />
                   <span className="qr-live">код обновляется сам</span>
                 </div>
                 <div>

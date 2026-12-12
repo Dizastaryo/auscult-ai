@@ -100,7 +100,7 @@ struct ResultView: View {
                     SectionTitle(text: "Что делать дальше")
                     PlanContent(plan: plan).padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.07), radius: 12, y: 6)
+                        .shadow(color: Palette.shadow.opacity(0.07), radius: 12, y: 6)
                 }
             }
 
@@ -261,7 +261,7 @@ struct ReportView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let pdf {
-                PDFPreview(url: pdf).background(Color(hex: 0xD9D2C8))
+                PDFPreview(url: pdf).background(Color(hex: 0xD5DCE5))
                 HStack(spacing: 8) {
                     ShareLink(item: pdf) { Label("Отправить", systemImage: "square.and.arrow.up") }
                         .buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper, height: 52))
@@ -300,7 +300,7 @@ private struct PDFPreview: UIViewRepresentable {
     func makeUIView(context: Context) -> PDFView {
         let v = PDFView()
         v.autoScales = true
-        v.backgroundColor = UIColor(red: 0.85, green: 0.82, blue: 0.78, alpha: 1)
+        v.backgroundColor = UIColor(red: 0.835, green: 0.863, blue: 0.898, alpha: 1)
         v.document = PDFDocument(url: url)
         return v
     }
@@ -317,7 +317,7 @@ enum ReportPDF {
     static let width: CGFloat = 595 - 2 * 48
 
     static func render(_ r: Report) -> Data {
-        let brand = UIColor(red: 0.557, green: 0.106, blue: 0.247, alpha: 1)
+        let brand = UIColor(red: 0.114, green: 0.373, blue: 0.761, alpha: 1)        // the mark's blue
         let tone: UIColor = switch r.tone {
         case .ok: UIColor(red: 0.18, green: 0.48, blue: 0.37, alpha: 1)
         case .unclear: UIColor(red: 0.35, green: 0.43, blue: 0.53, alpha: 1)

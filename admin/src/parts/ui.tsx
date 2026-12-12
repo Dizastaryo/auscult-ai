@@ -2,16 +2,21 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Verdict } from '../api'
 import { VERDICT } from '../format'
 
+// The mark of Tyńda: a shield with a stethoscope (blue shield, white stethoscope on light surfaces).
 export const Logo = ({ size = 32 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+  <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
     <defs>
-      <linearGradient id="lg-admin" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#C02E58" />
-        <stop offset="1" stopColor="#7A1535" />
+      <linearGradient id="lg-admin" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#2F80ED" />
+        <stop offset="1" stopColor="#1D4E89" />
       </linearGradient>
     </defs>
-    <path d="M24 42C10 32 4.5 24.5 4.5 16.8A9.8 9.8 0 0 1 24 12.6a9.8 9.8 0 0 1 19.5 4.2C43.5 24.5 38 32 24 42Z" fill="url(#lg-admin)" />
-    <path d="M9.5 22.5h7.5l3-6.5 4.2 12 3.2-7.5 2.1 2h9" fill="none" stroke="#FFF6EE" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M50 8 L84 21 L84 47 C 84 70 70 84 50 93 C 30 84 16 70 16 47 L16 21 Z" fill="url(#lg-admin)" />
+    <circle cx="37" cy="27" r="3.6" fill="#fff" />
+    <circle cx="63" cy="27" r="3.6" fill="#fff" />
+    <path d="M37 30 C 35 44 41 50 50 52 C 59 50 65 44 63 30 M50 52 L50 61 C 50 67 53 70 57.5 70" fill="none" stroke="#fff" strokeWidth="4.6"
+          strokeLinecap="round" />
+    <circle cx="64" cy="70" r="6.8" fill="none" stroke="#fff" strokeWidth="4.6" />
   </svg>
 )
 

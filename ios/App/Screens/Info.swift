@@ -127,7 +127,7 @@ struct AboutView: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon).font(.system(size: 18)).foregroundStyle(Palette.brand)
                 .frame(width: 40, height: 40).background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.08), radius: 8, y: 4)
+                .shadow(color: Palette.shadow.opacity(0.08), radius: 8, y: 4)
                 .overlay(alignment: .top) {
                     if !last { Rectangle().fill(Palette.ink4).frame(width: 2, height: 30).offset(y: 46) }
                 }

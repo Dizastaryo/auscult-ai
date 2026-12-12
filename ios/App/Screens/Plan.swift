@@ -30,7 +30,7 @@ struct PlanCard: View {
         .background(Palette.card)
         .overlay(alignment: .top) { Rectangle().fill(tone.opacity(0.85)).frame(height: 4) }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: Color(red: 0.31, green: 0.16, blue: 0.12).opacity(0.08), radius: 12, y: 6)
+        .shadow(color: Palette.shadow.opacity(0.08), radius: 12, y: 6)
         .padding(.top, 4)
         .accessibilityElement(children: .contain)
     }

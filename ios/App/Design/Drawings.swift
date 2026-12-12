@@ -13,7 +13,7 @@ struct ChestDiagram: View {
         ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
                 func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
-                let soft = Color(hex: 0x1F1A1C)
+                let soft = Palette.ink
                 var neck = Path()
                 neck.move(to: p(94, 8)); neck.addLine(to: p(94, 28)); neck.move(to: p(126, 8)); neck.addLine(to: p(126, 28))
                 ctx.stroke(neck, with: .color(soft.opacity(0.18)), lineWidth: 1.5)
@@ -23,7 +23,7 @@ struct ChestDiagram: View {
                 body.addCurve(to: p(126, 28), control1: p(102, 35), control2: p(118, 35))
                 body.addCurve(to: p(176, 56), control1: p(144, 32), control2: p(170, 40))
                 body.addLine(to: p(186, 196)); body.addLine(to: p(34, 196)); body.closeSubpath()
-                ctx.fill(body, with: .linearGradient(Gradient(colors: [Color(hex: 0xEFE2D6), Color(hex: 0xF6EEE6)]), startPoint: p(110, 0), endPoint: p(110, 200)))
+                ctx.fill(body, with: .linearGradient(Gradient(colors: [Color(hex: 0xE3EAF3), Color(hex: 0xF3F6FA)]), startPoint: p(110, 0), endPoint: p(110, 200)))
                 ctx.stroke(body, with: .color(soft.opacity(0.16)), lineWidth: 1.5)
                 var collar = Path()
                 collar.move(to: p(66, 48)); collar.addQuadCurve(to: p(104, 50), control: p(86, 56))
