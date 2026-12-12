@@ -693,3 +693,29 @@ def test_the_assistant_hears_the_murmurs_loudness_only_with_a_murmur():
     assert b["child"]["pulse_bpm"] == 105 and b["child"]["murmur_loudness"].startswith("loud")
     assert brief(analysis(0.9, 0.2))["child"]["murmur_loudness"].startswith("soft")
     assert "murmur_loudness" not in brief(analysis(0.2, 0.8))["child"]          # no murmur heard: nothing to describe
+
+
+def test_a_second_unclear_answer_is_found(world):
+    """chats.earlier_unclear: an unclear result of the same person within 30 days, not this one, not someone else's, not older."""
+    from datetime import timedelta
+    from heartapi.chats import earlier_unclear
+    from heartapi.db import Person, Result, User
+    with world.c.app.state.db.session() as s:
+        u = User(phone="+77010000001")
+        s.add(u)
+        s.flush()
+        p, q = Person(user_id=u.id, name="А", relation="child", birth_year=2020), Person(user_id=u.id, name="Б", relation="child", birth_year=2019)
+        s.add_all([p, q])
+        s.flush()
+        t = now()
+        old = Result(user_id=u.id, person_id=p.id, person_name="А", branch="child", verdict="unclear", analysis={}, envelopes=[], seconds=1.0, created_at=t - timedelta(days=40))
+        s.add(old)
+        s.flush()
+        assert not earlier_unclear(s, u.id, p.id, t)                                   # 40 days ago: too old
+        recent = Result(user_id=u.id, person_id=p.id, person_name="А", branch="child", verdict="unclear", analysis={}, envelopes=[], seconds=1.0, created_at=t - timedelta(days=3))
+        other = Result(user_id=u.id, person_id=q.id, person_name="Б", branch="child", verdict="unclear", analysis={}, envelopes=[], seconds=1.0, created_at=t - timedelta(days=1))
+        s.add_all([recent, other])
+        s.flush()
+        assert earlier_unclear(s, u.id, p.id, t)
+        assert not earlier_unclear(s, u.id, p.id, t, exclude=recent.id)               # this very result does not count
+        assert earlier_unclear(s, u.id, q.id, t) and not earlier_unclear(s, u.id, None, t)

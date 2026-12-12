@@ -86,6 +86,12 @@ PROTOCOLS = {
                 "rule": "ЭКГ покоя; холтеровское мониторирование; СМАД; консультация кардиолога при кардиогенном генезе"},
 }
 
+# An "unclear" answer is handled as screening programmes handle an inconclusive test: repeat, then refer if it stays inconclusive
+# (pulse oximetry screening for critical heart defects in newborns: Kemper et al., Pediatrics 2011, endorsed by the AAP; newborn hearing
+# screening alike). Most unclear answers are poor recordings that a careful repeat resolves; a borderline sound stays unclear and goes to
+# the doctor. With complaints or risk factors there is no repeat: the doctor at once.
+REPEAT_DAYS = 30
+
 URGENCY_ORDER = list(Urgency)
 SPECIALIST_RANK = {Specialist.pediatrician: 1, Specialist.therapist: 1, Specialist.pediatric_cardiologist: 2, Specialist.cardiologist: 2,
                    Specialist.emergency: 3}
@@ -125,8 +131,9 @@ class Need:
         self.basis += [b for b in basis if b not in self.basis]
 
 
-def need(child: bool, result: dict | None, symptoms: list[str], risks: list[str]) -> Need:
-    """result: the brief of the latest analysis in the chat (chats.brief), or None when there was no recording."""
+def need(child: bool, result: dict | None, symptoms: list[str], risks: list[str], repeated_unclear: bool = False) -> Need:
+    """result: the brief of the latest analysis in the chat (chats.brief), or None when there was no recording. repeated_unclear: this
+    person already had an unclear answer within REPEAT_DAYS before this one."""
     n = Need()
     sym = {Symptom(s) for s in symptoms}
     risk = {RiskFactor(r) for r in risks}
@@ -137,11 +144,14 @@ def need(child: bool, result: dict | None, symptoms: list[str], risks: list[str]
         return n
     if result:
         v = result.get("verdict")
+        # unclear: the doctor within weeks if it is the second one, or with complaints or risk factors; the first one without them is
+        # repeated (the assistant asks for a careful re-recording) and stays at the next planned visit meanwhile
+        persistent = repeated_unclear or bool(symptoms) or bool(risks)
         if child:
             if v == "signs":
                 n.at_least(Urgency.weeks, doctor, Test.echo, Test.ecg, basis=("vsd", "pda"))
             elif v == "unclear":
-                n.at_least(Urgency.weeks, first)
+                n.at_least(Urgency.weeks if persistent else Urgency.routine, first)
         else:
             a = result.get("adult") or {}
             if a.get("pumping_function") == "signs":
@@ -151,7 +161,10 @@ def need(child: bool, result: dict | None, symptoms: list[str], risks: list[str]
             if a.get("pulse_flag") in ("slow", "fast"):
                 n.at_least(Urgency.weeks, first, Test.ecg)
             if v == "unclear":
-                n.at_least(Urgency.weeks, first, Test.ecg)
+                if persistent:
+                    n.at_least(Urgency.weeks, first, Test.ecg)
+                else:
+                    n.at_least(Urgency.routine, first)
     # complaints count even when the sound is clean: a recording cannot show everything
     if child:
         if sym & {Symptom.poor_feeding_or_growth, Symptom.fatigue, Symptom.frequent_infections, Symptom.breathlessness_on_exertion,

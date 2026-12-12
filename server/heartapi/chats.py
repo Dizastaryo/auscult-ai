@@ -4,7 +4,7 @@ import json
 import re
 import shutil
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 import soundfile as sf
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
@@ -288,8 +288,9 @@ class ChatTools:
             symptoms = sorted(set(a.get("symptoms", [])) | set((last.anamnesis or {}).get("symptoms", []) if last else []))
             risks = sorted(set(a.get("risk_factors", [])) | set((last.anamnesis or {}).get("risk_factors", []) if last else []))
             found = brief(Analysis(**last.analysis)) if last is not None else None
+            repeated = last is not None and earlier_unclear(s, self.user.id, last.person_id, last.created_at, exclude=last.id)
             plan = clinical.merge({"urgency": urgency, "specialist": specialist, "tests": tests, "summary": summary},
-                                  clinical.need(child, found, symptoms, risks), child)
+                                  clinical.need(child, found, symptoms, risks, repeated_unclear=repeated), child)
             plan = {"person": last.person_name if last is not None else p.name, "person_id": last.person_id if last is not None else p.id,
                     "result_id": last.id if last is not None else None, **plan}
             if last is not None:
@@ -438,6 +439,17 @@ def answer_whose(mapping: dict, text: str) -> str | None:
     return None
 
 
+def earlier_unclear(s, user_id: str, person_id: str | None, before, exclude: str | None = None) -> bool:
+    """This person had an unclear answer within clinical.REPEAT_DAYS before `before`: a second one goes to the doctor."""
+    if not person_id:
+        return False
+    stmt = select(Result.id).where(Result.user_id == user_id, Result.person_id == person_id, Result.verdict == "unclear",
+                                   Result.created_at >= before - timedelta(days=clinical.REPEAT_DAYS), Result.created_at <= before)
+    if exclude:
+        stmt = stmt.where(Result.id != exclude)
+    return s.scalars(stmt.limit(1)).first() is not None
+
+
 def told_about(c: Chat, person_id: str) -> dict:
     """What the person told in this chat, if it was about this family member: complaints said about a daughter never go into her
     mother's check made later in the same chat."""
@@ -494,7 +506,7 @@ def card(r: Result) -> dict:
 
 FALLBACK_EXPLAIN = {
     "no_signs": "Модель не услышала признаков, которые требуют проверки сердца. Это не гарантия: если появятся одышка, обмороки или боль в груди, обратитесь к врачу.",
-    "unclear": "Звук оказался на границе: по нему нельзя уверенно сказать ни «есть признаки», ни «признаков нет», или запись недостаточно чистая. Запишите ещё раз в тишине, плотно прижав стетоскоп, по 20–30 секунд на точку, и в любом случае покажитесь врачу в ближайшие недели.",
+    "unclear": "Звук оказался на границе: по нему нельзя уверенно сказать ни «есть признаки», ни «признаков нет», или запись недостаточно чистая. Запишите ещё раз в тишине, плотно прижав стетоскоп к коже, по 20–30 секунд в каждой из четырёх точек. Если снова будет «неясно» или есть жалобы, покажитесь врачу в ближайшие недели.",
     "signs": "Модель услышала признаки, которые стоит показать кардиологу. Это не диагноз: точно скажет только осмотр и УЗИ сердца. Запишитесь к врачу в ближайшие недели и возьмите отчёт.",
     "urgent": "Вы отметили опасный симптом. Не ждите результатов проверки: позвоните 103.",
 }
@@ -674,6 +686,7 @@ async def analyse_and_store(request: Request, user: User, chat_id: str, person_i
         p = own_person(s, user, person_id)
         months, name = person_age(p), p.name
         told = told_about(c, person_id)
+        repeated = earlier_unclear(s, user.id, person_id, now())
         said = sorted(set(symptoms) | set(told.get("symptoms", [])))
         anamnesis = {"symptoms": said, "risk_factors": told.get("risk_factors", []), "summary": told.get("summary", "")}
     if len(data) > MAX_FILES:
@@ -703,7 +716,8 @@ async def analyse_and_store(request: Request, user: User, chat_id: str, person_i
         if urgent_new:
             c.urgent_shown = True
         done = {"analysis": a, "verdict": verdict, "card": card(r), "urgent": urgent, "urgent_new": urgent_new, "name": name,
-                "for_claude": {"person": name, "person_id": person_id, "age": age_words(months), **brief(a), "told": anamnesis}}
+                "for_claude": {"person": name, "person_id": person_id, "age": age_words(months), **brief(a), "told": anamnesis,
+                               "earlier_unclear_within_30_days": repeated}}
         audit(s, "app", "analysis", branch=a.branch.value, verdict=verdict, seconds=a.seconds)
     return done
 

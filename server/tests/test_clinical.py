@@ -70,3 +70,17 @@ def test_the_rules_follow_the_kazakhstan_protocols():
     assert all(b["url"].startswith("https://diseases.medelement.com/") for b in plan["basis"])
     kid = need(True, {"verdict": "signs"}, [], [])
     assert kid.basis == ["vsd", "pda"] and Test.echo in kid.tests
+
+
+def test_an_unclear_answer_is_repeated_before_the_doctor():
+    """Screening practice (repeat an inconclusive test, then refer): the first unclear answer without complaints stays at the next
+    planned visit while the recording is repeated; a second one, or any complaint or risk factor, means the doctor within weeks."""
+    from heartapi.clinical import Urgency, need
+    unclear = {"verdict": "unclear"}
+    assert need(True, unclear, [], []).urgency == Urgency.routine
+    assert need(True, unclear, [], [], repeated_unclear=True).urgency == Urgency.weeks
+    assert need(True, unclear, ["fatigue"], []).urgency == Urgency.weeks
+    assert need(True, unclear, [], ["prematurity"]).urgency == Urgency.weeks
+    adult = {"verdict": "unclear", "adult": {"pumping_function": "unclear", "rhythm": "regular"}}
+    assert need(False, adult, [], []).urgency == Urgency.routine and "ecg" not in need(False, adult, [], []).tests
+    assert need(False, adult, [], [], repeated_unclear=True).urgency == Urgency.weeks
