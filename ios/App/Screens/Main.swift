@@ -12,11 +12,9 @@ final class Router {
     var path: [Route] = []
     var drawer = false
     var howTo = false
-    var importing: Import?                    // the file picker is open
-    private(set) var lastImport: Import?      // what it was opened for: kept after the picker closes and clears `importing`
+    var importing: Import?                    // a button asked for files; the chat screen opens the picker and clears this
 
     func pick(_ target: Import) {
-        lastImport = target
         importing = target
     }
 }
@@ -77,6 +75,9 @@ struct ChatScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @FocusState private var typing: Bool
+    @State private var picking = false                    // a plain flag, like seeu's: the picker is shown while it is true
+    @State private var target: Router.Import = .chat      // what the files are for; set before the picker opens, never while
+    @State private var reading = false
 
     var body: some View {
         let chat = app.chat
@@ -110,27 +111,52 @@ struct ChatScreen: View {
         .background(Palette.paper.ignoresSafeArea())
         .sensoryFeedback(.impact(weight: .light), trigger: chat.messages.filter(\.isMine).count)
         .sensoryFeedback(.success, trigger: chat.messages.last(where: { $0.kind == .analysis })?.id)
-        // Any file can be picked: a recording that iOS does not label as audio (a download, a stethoscope app's export) must not
-        // be greyed out. Whether it is WAV or FLAC is checked after picking, with a message the person understands.
-        .fileImporter(isPresented: Binding(get: { router.importing != nil }, set: { if !$0 { router.importing = nil } }),
-                      allowedContentTypes: [.item],
-                      allowsMultipleSelection: router.importing == .any || router.importing == .chat) { result in
-            let target = router.lastImport
+        // A request from a button (the paperclip, «Выбрать файлы сразу», «+ Файл» at a point) opens the picker. Its settings are the
+        // same every time: any file (WAV or FLAC is checked after picking, with words a person understands), several at once.
+        .onChange(of: router.importing) { _, request in
+            guard let request else { return }
             router.importing = nil
-            guard case .success(let urls) = result else { return }
-            let files = urls.compactMap(FileReading.read)
-            if files.count < urls.count {
-                let n = urls.count - files.count
-                chat.notice = ChatModel.Notice(text: "Не удалось открыть \(n) \(Texts.plural(n, "файл", "файла", "файлов")). Если он в iCloud, "
-                                               + "сначала скачайте его в «Файлах» и попробуйте ещё раз.", howTo: true)
+            target = request
+            picking = true
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            let goal = target
+            reading = true
+            Task {
+                // read off the main thread: a coordinated read there can wait for ever, and then «Открыть» seems to do nothing
+                let files = await FileReading.readAll(urls)
+                reading = false
+                deliver(files, of: urls.count, to: goal)
             }
-            if case .site(let site) = target, let f = files.first {
-                chat.attach(site, fileName: f.name, data: f.data)
-            } else if target == .chat {
-                chat.addToOutbox(files)
-            } else if !files.isEmpty {
-                chat.attach(files: files)
+        }
+        .overlay(alignment: .bottom) {
+            if reading {
+                HStack(spacing: 8) { ProgressView(); Text("Открываю файлы…").font(Typo.sans(14)) }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Palette.card, in: Capsule()).shadow(color: Palette.shadow.opacity(0.12), radius: 10, y: 4)
+                    .padding(.bottom, 90)
+                    .transition(.opacity)
             }
+        }
+    }
+
+    private func deliver(_ files: [(name: String, data: Data)], of asked: Int, to goal: Router.Import) {
+        let chat = app.chat
+        if files.count < asked {
+            let n = asked - files.count
+            chat.notice = ChatModel.Notice(text: "Не удалось открыть \(n) \(Texts.plural(n, "файл", "файла", "файлов")). Если он в iCloud, "
+                                           + "сначала скачайте его в «Файлах» и попробуйте ещё раз.", howTo: true)
+        }
+        guard !files.isEmpty else { return }
+        switch goal {
+        case .site(let site):
+            chat.attach(site, fileName: files[0].name, data: files[0].data)
+            if files.count > 1 { chat.attach(files: Array(files.dropFirst())) }     // more than one picked: the rest fill free points
+        case .any:
+            chat.attach(files: files)
+        case .chat:
+            if chat.activeRequest != nil { chat.attach(files: files) } else { chat.addToOutbox(files) }
         }
     }
 
@@ -500,13 +526,19 @@ struct FlowLayout: Layout {
 /// Reading a picked file: inside its security scope and through a file coordinator, so a file that lives in iCloud is downloaded
 /// first instead of silently giving nothing.
 enum FileReading {
-    static func read(_ url: URL) -> (name: String, data: Data)? {
+    /// All picked files, read in the background (never on the main thread), the way seeu reads attachments.
+    static func readAll(_ urls: [URL]) async -> [(name: String, data: Data)] {
+        await Task.detached(priority: .userInitiated) { urls.compactMap(read) }.value
+    }
+
+    /// One file inside its security scope and through a file coordinator, so a file in iCloud is downloaded first.
+    nonisolated static func read(_ url: URL) -> (name: String, data: Data)? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         var data: Data?
         var error: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { real in
-            data = try? Data(contentsOf: real)
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &error) { readable in
+            data = try? Data(contentsOf: readable)
         }
         if data == nil { data = try? Data(contentsOf: url) }
         return data.map { (url.lastPathComponent, $0) }
