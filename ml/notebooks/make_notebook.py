@@ -303,10 +303,11 @@ segmentation_cells = [
     code("step('pytest', '-q', '-x', '-W', 'ignore')\nstep('cardio.download', '--root', DATA, '--set', 'children')\n"
          "step('cardio.download', '--root', DATA, '--set', 'physionet2016')\nstep('cardio.manifest', '--root', DATA)"),
     code(LOCKED),
-    md("## 2. Сеть сегментации: пять частей по людям CirCor\n\nЗакрытый тест не участвует: ни в обучении, ни в выборе."),
+    md("## 2. Сеть сегментации: пять частей по людям CirCor\n\nУчится на детях CirCor (без закрытого теста) и на взрослых PhysioNet 2016, "
+       "части a, c, d, e: 60% примеров детские, 40% взрослые. Части b и f не участвуют: это внешний тест."),
     code("train('segnet', '--epochs', 25, '--steps', 120, '--batch', 32, module='cardio.segment_net')\nreport()"),
-    md("## 3. Качество разметки\n\nCirCor – по частям, которые сеть не видела; PhysioNet 2016 – внешний тест: другие стетоскопы, "
-       "в основном взрослые. Тон найден, если его центр не дальше 60 мс от размеченного."),
+    md("## 3. Качество разметки\n\nCirCor – по частям, которые сеть не видела; PhysioNet 2016, части b и f – внешний тест: другие "
+       "базы и стетоскопы, взрослые. Тон найден, если его центр не дальше 60 мс от размеченного."),
     code("step('cardio.segment_eval', '--root', DATA, '--out', f'{RUN}/segnet_eval', '--net', f'{RUN}/segnet')\nreport()"),
     md("## 4. Описание шума\n\nСначала по ручной разметке циклов (потолок метода), затем по разметке сети (как будет в приложении)."),
     code("step('cardio.murmur_eval', '--root', DATA, '--states', 'truth', '--out', f'{RUN}/murmur')\n"

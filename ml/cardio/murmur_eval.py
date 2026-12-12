@@ -85,12 +85,49 @@ def crossval(table: pd.DataFrame, target: str, seed: int = 0) -> dict:
         model = make_pipeline(StandardScaler(), LogisticRegression(C=0.5, class_weight="balanced", max_iter=2000))
         model.fit(t.loc[train, FEATURES].values, t.loc[train, target].values)
         pred[test.values] = model.predict(t.loc[test, FEATURES].values)
+    table.loc[t.index, f"{target}_pred"] = pred
     y = t[target].values
     rng = np.random.default_rng(seed)
     boots = [ums(y[i], pred[i]) for i in (rng.integers(0, len(y), len(y)) for _ in range(500))]
     confusion = pd.crosstab(pd.Series(y, name="truth"), pd.Series(pred, name="model")).to_dict()
     return {"n": int(len(t)), "ums": ums(y, pred), "ums_ci95": [float(np.quantile(boots, 0.025)), float(np.quantile(boots, 0.975))],
             "chance": 1 / len(np.unique(y)), "classes": {c: int((y == c).sum()) for c in np.unique(y)}, "confusion": confusion}
+
+
+def with_normal_class(per_patient: pd.DataFrame, patients: pd.DataFrame, detector: Path, root: Path) -> dict:
+    """The protocol of Nogueira et al. 2026: every child of CirCor with a known murmur status, "normal" as one more class of every
+    attribute. Our system answers "normal" when the children's network (out of fold) hears no murmur, otherwise the description.
+    Comparable with their 86-94% UMS; the honest number is the one among children with a murmur."""
+    from .metrics import patient_table
+    rec = pd.concat([pd.read_csv(f, dtype={"fold": str}, keep_default_na=False) for f in sorted(detector.glob("fold*/oof.csv"))])
+    rec = rec[rec.dataset == "circor"]
+    t = patient_table(rec).reset_index()
+    t["pid"] = [int(str(x).split("/")[1]) for x in t.patient]
+    t = t[t.fold != "test"].set_index("pid")
+    status = patients.Murmur.reindex(t.index)
+    t = t[status.isin(["Present", "Absent"])]
+    # the murmur threshold: the one that balances sensitivity and specificity out of fold (no test involved)
+    y = (patients.Murmur.reindex(t.index) == "Present").to_numpy()
+    grid = np.quantile(t.p_present, np.linspace(0.05, 0.95, 91))
+    best = max(grid, key=lambda g: ((t.p_present >= g)[y].mean() + (t.p_present < g)[~y].mean()))
+    heard = t.p_present >= best
+    out = {"murmur_threshold": float(best), "children": int(len(t)),
+           "murmur_detection_ums": float(((heard & y).sum() / y.sum() + (~heard & ~y).sum() / (~y).sum()) / 2)}
+    for name in ATTRIBUTES:
+        if name not in per_patient or name == "grade":
+            continue
+        truth = pd.Series("normal", index=t.index, dtype=object)
+        described = per_patient[name].dropna()
+        truth[described.index.intersection(truth.index)] = described
+        truth = truth[(patients.Murmur.reindex(truth.index) == "Absent") | truth.index.isin(described.index)]
+        pred = pd.Series("normal", index=truth.index, dtype=object)
+        cv = per_patient.get(f"{name}_pred")
+        if cv is not None:
+            idx = truth.index.intersection(cv.dropna().index)
+            pred[idx] = cv[idx]
+        pred[~heard.reindex(truth.index).fillna(False).to_numpy()] = "normal"
+        out[name] = {"ums_with_normal": ums(truth.to_numpy(), pred.to_numpy()), "n": int(len(truth))}
+    return out
 
 
 def main() -> None:
@@ -100,6 +137,7 @@ def main() -> None:
     ap.add_argument("--net", type=Path, help="segment_net output folder with fold*/oof.npz")
     ap.add_argument("--out", type=Path, default=Path("runs/murmur"))
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--detector", type=Path, help="the children's network run (fold*/oof.csv): adds the protocol with a 'normal' class")
     a = ap.parse_args()
     folder = circor_folder(a.root)
     patients = circor_patients(folder)
@@ -126,6 +164,8 @@ def main() -> None:
     for name, (column, mapping) in ATTRIBUTES.items():
         per_patient[name] = per_patient[column].map(mapping)
         report[name] = crossval(per_patient, name)
+    if a.detector:
+        report["with_normal_class"] = with_normal_class(per_patient, patients, a.detector, a.root)
     truth_point = per_patient["Most audible location"]
     ok = truth_point.isin(POINTS)
     report["loudest_point"] = {"n": int(ok.sum()), "accuracy": float((per_patient.location[ok] == truth_point[ok]).mean()),

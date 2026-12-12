@@ -33,7 +33,8 @@ TOLERANCE = 6                              # frames: 60 ms
 # Durations in frames, measured on CirCor's annotations (medians: S1 120 ms, S2 100 ms; 5-95%: 80-160, 73-140 ms)
 S1_MEAN, S1_SD, S2_MEAN, S2_SD = 12.0, 2.5, 10.0, 2.5
 SYS_SD = 2.5
-MIN_CYCLE, MAX_CYCLE = 0.27, 2.0           # seconds: 30-220 beats a minute
+MIN_CYCLE, MAX_CYCLE = 0.27, 2.0           # seconds: 30-220 beats a minute (children)
+ADULT_MIN_CYCLE = 0.4                      # adults: up to 150 a minute; their S1-S2 gap (0.3-0.4 s) must not pass for a beat
 
 
 # ---------- labels
@@ -124,20 +125,25 @@ def autocorr(x: np.ndarray) -> np.ndarray:
     return ac / (ac[0] + 1e-12)
 
 
-def rhythm_of(post: np.ndarray) -> Rhythm:
-    """Heart rate: the strongest repetition of the S1 evidence between 0.27 and 2 s; S1-S2 gap: the strongest lag from S1 to S2 evidence
-    shorter than half a beat plus 50 ms (systole is shorter than diastole except at the fastest rates)."""
+def systole_gap(post: np.ndarray, cycle: int) -> int:
+    """The strongest lag from S1 to S2 evidence shorter than half a beat plus 50 ms (systole is shorter than diastole except at the
+    fastest rates)."""
     s1, s2 = post[:, S1], post[:, S2]
+    a, b = s1 - s1.mean(), s2 - s2.mean()
+    cross = np.array([float((a[:len(a) - k] * b[k:]).sum()) for k in range(min(cycle, len(a)))]) if cycle else np.zeros(1)
+    lo2, hi2 = int(S1_MEAN) + 3, min(cycle // 2 + 5, len(cross))
+    return lo2 + int(np.argmax(cross[lo2:hi2])) if hi2 > lo2 else int(0.45 * cycle)
+
+
+def rhythm_of(post: np.ndarray, min_cycle: float = MIN_CYCLE) -> Rhythm:
+    """Heart rate: the strongest repetition of the S1 evidence between min_cycle and 2 s; S1-S2 gap: see systole_gap."""
+    s1 = post[:, S1]
     ac = autocorr(s1)
-    lo, hi = frames_of(MIN_CYCLE), min(frames_of(MAX_CYCLE), len(ac) - 1)
+    lo, hi = frames_of(min_cycle), min(frames_of(MAX_CYCLE), len(ac) - 1)
     if hi <= lo:
         return Rhythm(cycle=60.0, systole_gap=25.0)
     cycle = lo + int(np.argmax(ac[lo:hi]))
-    a, b = s1 - s1.mean(), s2 - s2.mean()
-    cross = np.array([float((a[:len(a) - k] * b[k:]).sum()) for k in range(len(a))[:cycle]]) if cycle else np.zeros(1)
-    lo2, hi2 = int(S1_MEAN) + 3, min(cycle // 2 + 5, len(cross))
-    gap = lo2 + int(np.argmax(cross[lo2:hi2])) if hi2 > lo2 else int(0.45 * cycle)
-    return Rhythm(cycle=float(cycle), systole_gap=float(gap))
+    return Rhythm(cycle=float(cycle), systole_gap=float(systole_gap(post, cycle)))
 
 
 def durations(r: Rhythm, diastole_sd: float | None = None) -> list[tuple[float, float]]:
@@ -159,7 +165,7 @@ def log_duration(mean: float, sd: float, top: int) -> tuple[np.ndarray, np.ndarr
 
 # ---------- hidden semi-Markov Viterbi
 
-def viterbi(loglik: np.ndarray, dur: list[tuple[float, float]]) -> np.ndarray:
+def viterbi(loglik: np.ndarray, dur: list[tuple[float, float]], with_score: bool = False):
     """loglik [T, 4] (log scaled likelihoods) -> the best state per frame of a cyclic S1 -> systole -> S2 -> diastole chain with explicit
     durations. The first and the last segment may be cut by the ends of the recording: they are scored with P(D >= d)."""
     T = len(loglik)
@@ -194,20 +200,22 @@ def viterbi(loglik: np.ndarray, dur: list[tuple[float, float]]) -> np.ndarray:
             best, end_state, end_d = score[k], j, k + 1
     out = np.empty(T, dtype=np.int8)
     t, j, d = T, end_state, end_d
+    score_of_best = best
     while t > 0:
         out[t - d:t] = j
         t -= d
         j = (j - 1) % 4
         if t > 0:
             d = int(back[t, j])
-    return out
+    return (out, float(score_of_best)) if with_score else out
 
 
-def decode(post: np.ndarray, prior: np.ndarray | None = None) -> np.ndarray:
-    """Posteriors [T, 4] -> states [T]. Two passes: the second takes the spread of diastole from the beats the first one found."""
+def decode(post: np.ndarray, prior: np.ndarray | None = None, min_cycle: float = MIN_CYCLE) -> np.ndarray:
+    """Posteriors [T, 4] -> states [T]. Two passes: the second takes the spread of diastole from the beats the first one found.
+    min_cycle: the shortest beat allowed (ADULT_MIN_CYCLE for adults, whose S1-S2 gap must not pass for a beat)."""
     prior = np.full(4, 0.25) if prior is None else prior
     loglik = np.log(np.clip(post, 1e-6, 1)) - np.log(prior)
-    r = rhythm_of(post)
+    r = rhythm_of(post, min_cycle)
     first = viterbi(loglik, durations(r))
     dia = np.array([len(run) for state, run in runs(first) if state == DIA][1:-1])      # inner diastoles: whole ones
     if len(dia) >= 3:

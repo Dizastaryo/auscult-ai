@@ -6,7 +6,6 @@ mostly adults). The frame model is the logistic baseline (segment.envelopes) or 
 """
 import argparse
 import json
-import re
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -15,7 +14,7 @@ import pandas as pd
 
 from . import segment as sg
 from .dsp import load
-from .segment_net import recordings
+from .segment_net import physionet_items, recordings
 
 PHYSIONET = "classification-of-heart-sound-recordings-the-physionet-computing-in-cardiology-challenge-2016-1.0.0"
 
@@ -25,17 +24,6 @@ def circor_items(root: Path) -> pd.DataFrame:
     m = recordings(root)
     m["labels"] = [w.with_suffix(".tsv") for w in m.wav]
     return m[["rec_id", "group", "fold", "wav", "labels"]]
-
-
-def physionet_items(root: Path) -> pd.DataFrame:
-    """PhysioNet 2016 recordings that have a hand-corrected annotation (training-a ... training-f)."""
-    wavs = {w.stem: w for w in root.rglob("*.wav") if re.fullmatch(r"[a-f]\d{4,5}", w.stem)}
-    rows = []
-    for mat in sorted(root.rglob("*_StateAns.mat")):
-        rec = mat.name.replace("_StateAns.mat", "")
-        if rec in wavs and "hand_corrected" in str(mat).replace("\\", "/") or (rec in wavs and "physionet2016_segmentation" in str(mat)):
-            rows.append({"rec_id": f"physionet/{rec}", "group": rec, "fold": f"training-{rec[0]}", "wav": wavs[rec], "labels": mat})
-    return pd.DataFrame(rows).drop_duplicates("rec_id")
 
 
 def prepare(item) -> tuple[str, np.ndarray, np.ndarray]:
@@ -147,8 +135,10 @@ def network(a) -> dict:
             items.append((r.rec_id, p, np.full(4, 0.25), sg.physionet_labels(r.labels, len(p))))
         ext = judge_posteriors(items, a.workers)
         ext["part"] = [r.split("/")[1][0] for r in ext.rec_id]
-        report["physionet_external"] = score(ext) | {"S1_ci95": bootstrap_ci(ext, "S1"), "S2_ci95": bootstrap_ci(ext, "S2"),
-                                                       "by_part": {p: score(g) for p, g in ext.groupby("part")}}
+        held = ext[ext.part.isin(a.external_parts)]
+        report["physionet_external"] = score(held) | {"parts": a.external_parts, "S1_ci95": bootstrap_ci(held, "S1"),
+                                                        "S2_ci95": bootstrap_ci(held, "S2")}
+        report["physionet_by_part"] = {p: score(g) | {"learnt_from": p not in a.external_parts} for p, g in ext.groupby("part")}
         ext.to_csv(a.out / "physionet_rows_net.csv", index=False)
     cv.to_csv(a.out / "circor_cv_rows_net.csv", index=False)
     return report
@@ -160,6 +150,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("runs/segmentation"))
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--net", type=Path, help="a segment_net output folder: judge the network instead of the logistic baseline")
+    ap.add_argument("--external-parts", nargs="*", default=["b", "f"], help="PhysioNet parts the network never learnt from")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     if a.net:

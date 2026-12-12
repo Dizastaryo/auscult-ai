@@ -140,3 +140,14 @@ def test_segnet_frames_and_long_recordings():
     long = np.random.default_rng(0).standard_normal(2000 * 75).astype(np.float32)     # 75 s: three chunks with overlaps
     p, q = posteriors(net, long, torch.device("cpu"))
     assert p.shape == (7500, 4) and q.shape == (7500,) and np.allclose(p.sum(1), 1, atol=1e-4)
+
+
+def test_training_crops_keep_children_first():
+    from cardio.segment_net import CHILD_SHARE, CROP, HOP, crops
+    frames = CROP // HOP
+    child = {"x": np.zeros(CROP * 2, np.float32), "states": np.zeros(frames * 2, np.int8), "murmur": np.zeros(frames * 2, np.int8)}
+    adult = {**child, "states": np.full(frames * 2, sg.SYS, np.int8), "murmur": np.full(frames * 2, sg.IGNORE, np.int8), "adult": True}
+    x, y, m = crops([child, adult, adult, adult], 400, np.random.default_rng(0))
+    share = float((y[:, 0] == sg.S1).float().mean())                    # child crops are all S1 here, adult ones systole
+    assert abs(share - CHILD_SHARE) < 0.08
+    assert (m[y[:, 0] == sg.SYS] == sg.IGNORE).all()                    # no murmur is learnt from the adults' recordings

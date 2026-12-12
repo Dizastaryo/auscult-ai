@@ -13,6 +13,7 @@ its durations to irregular rhythms.
 import argparse
 import json
 import math
+import re
 import time
 from pathlib import Path
 
@@ -111,6 +112,26 @@ def recordings(root: Path, folds: set[str] | None = None) -> pd.DataFrame:
     return m[[w.exists() for w in m.wav]].reset_index(drop=True)
 
 
+def physionet_items(root: Path) -> pd.DataFrame:
+    """PhysioNet 2016 recordings that have a hand-corrected annotation (training-a ... training-f), found by name under root."""
+    wavs = {w.stem: w for w in root.rglob("*.wav") if re.fullmatch(r"[a-f]\d{4,5}", w.stem)}
+    rows = []
+    for mat in sorted(root.rglob("*_StateAns.mat")):
+        rec = mat.name.replace("_StateAns.mat", "")
+        path = str(mat).replace("\\", "/")
+        if rec in wavs and ("hand_corrected" in path or "physionet2016_segmentation" in path):
+            rows.append({"rec_id": f"physionet/{rec}", "group": rec, "fold": f"training-{rec[0]}", "wav": wavs[rec], "labels": mat})
+    return pd.DataFrame(rows).drop_duplicates("rec_id")
+
+
+def load_physionet(row) -> dict:
+    """An adult PhysioNet recording with its hand-corrected cycle; nobody described murmurs there, so they are not learnt from it."""
+    x = load(row.wav)
+    n = len(x) // HOP
+    states = sg.physionet_labels(Path(row.labels), n)
+    return {"rec_id": row.rec_id, "x": x[:n * HOP], "states": states, "murmur": np.full(n, sg.IGNORE, dtype=np.int8), "adult": True}
+
+
 def load_item(row, patients: pd.DataFrame) -> dict:
     x = load(row.wav)
     n = len(x) // HOP
@@ -122,12 +143,19 @@ def load_item(row, patients: pd.DataFrame) -> dict:
 
 # ---------- training
 
+CHILD_SHARE = 0.6           # of the crops: children first (murmurs are described for them), adults' cycles beside
+
+
 def crops(items: list[dict], n: int, rng: np.random.Generator):
-    """n crops of CROP_SEC, each from a random recording, placed where at least half of the frames are annotated."""
+    """n crops of CROP_SEC, each from a random recording (children CHILD_SHARE of the time when adults are there too), placed where at
+    least half of the frames are annotated."""
     xs, ys, ms = [], [], []
     frames = CROP // HOP
+    adults = [it for it in items if it.get("adult")]
+    children = [it for it in items if not it.get("adult")]
     while len(xs) < n:
-        it = items[rng.integers(len(items))]
+        pool = adults if adults and (not children or rng.random() > CHILD_SHARE) else children
+        it = pool[rng.integers(len(pool))]
         T = len(it["states"])
         if T < frames:
             continue
@@ -216,14 +244,19 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=25)
     ap.add_argument("--steps", type=int, default=120)
     ap.add_argument("--batch", type=int, default=32)
+    ap.add_argument("--physionet-train", nargs="*", default=["a", "c", "d", "e"],
+                    help="PhysioNet 2016 parts whose adult cycles are learnt from; the others (b, f) stay an external test")
     a = ap.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     rec = recordings(a.root)
     folder = circor_folder(a.root)
     patients = circor_patients(folder)
     items = {r.rec_id: load_item(r, patients) for r in rec.itertuples()}
+    physio = physionet_items(a.root)
+    adults = [load_physionet(r) for r in physio.itertuples() if r.rec_id.split("/")[1][0] in a.physionet_train] if len(physio) else []
+    print(f"children's recordings {len(items)}, adults' recordings {len(adults)}", flush=True)
     for fold in a.folds:
-        train = [items[r] for r in rec.rec_id[rec.fold != fold]]
+        train = [items[r] for r in rec.rec_id[rec.fold != fold]] + adults
         held = [items[r] for r in rec.rec_id[rec.fold == fold]]
         train_fold(train, held, fold, a.out, device, a.epochs, a.steps, a.batch)
 
