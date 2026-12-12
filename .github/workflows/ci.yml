@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}      # a push never cancels a build of the app started by hand
   cancel-in-progress: true
 
 jobs:
