@@ -339,3 +339,22 @@ def test_compiled_networks_answer_the_same(models, monkeypatch):
     assert np.allclose(att_a["r0"], att_b["r0"], atol=1e-3)
     pa, pb = plain.adult(signals).pump, fast.adult(signals).pump
     assert pa.verdict == pb.verdict and abs((pa.score or 0) - (pb.score or 0)) < 1e-3
+
+
+def test_a_guarantee_next_to_a_model_decides_its_zone(models, tmp_path):
+    """conformal.json (cardio.conformal --export) decides the zone instead of the model's own thresholds."""
+    import shutil
+    from heartapi.engine import conformal_zone
+    from heartapi.schemas import Zone
+    c = {"signs_from": 0.2, "none_until": 0.6}
+    assert [conformal_zone(s, c) for s in (0.1, 0.4, 0.7)] == [Zone.no_signs, Zone.unclear, Zone.signs]
+    gap = {"signs_from": 0.6, "none_until": 0.2}
+    assert conformal_zone(0.4, gap) == Zone.unclear                    # between the classes: neither answer is safe
+    root = tmp_path / "models"
+    shutil.copytree(models, root)
+    for run in [*root.glob("children/*"), *root.glob("adults/pump/*")]:
+        (run / "conformal.json").write_text(json.dumps({"alpha": 0.05, "signs_from": 0.0, "none_until": 1.0}))   # both always possible
+    with TestClient(create_app(root, api_key="")) as c:
+        child = post(c, 60, wav(heart())).json()
+        adult = post(c, 50 * 12, wav(heart())).json()
+    assert child["child"]["verdict"] == "unclear" and adult["adult"]["pump"]["verdict"] == "unclear"

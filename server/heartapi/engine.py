@@ -94,6 +94,19 @@ def share_frontend(models: list) -> None:
         m.frontend = shared[key]
 
 
+def conformal(run: Path) -> dict | None:
+    """conformal.json next to a model (cardio.conformal --export): the answer with a guarantee. If it is there, its two thresholds
+    decide the zone instead of the model's own: "no signs" is said to someone ill at most alpha of the time (checked on the children's
+    locked test: 3.5% at alpha 0.05)."""
+    f = run / "conformal.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def conformal_zone(score: float, c: dict) -> Zone:
+    signs, none = score >= c["signs_from"], score <= c["none_until"]
+    return Zone.signs if signs and not none else Zone.no_signs if none and not signs else Zone.unclear
+
+
 def _run(root: Path) -> Path | None:
     """The one trained run under root. Several would make the choice implicit, so that is an error."""
     runs = [d for d in sorted(root.iterdir()) if d.is_dir() and (d / "metrics.json").exists() and _folds(d)] if root.is_dir() else []
@@ -135,6 +148,7 @@ class Children:
     calibration: dict
     named: list[str]
     quality: dict
+    guarantee: dict | None = None
 
     @classmethod
     def load(cls, root: Path, networks: int | None = None) -> "Children | None":
@@ -150,20 +164,21 @@ class Children:
         share_frontend(nets)
         for n in nets:
             optimize(n)
-        return cls(f"children/{run.name}x{len(folds)}", nets, res["calibration"], types["named_defects"], quality)
+        return cls(f"children/{run.name}x{len(folds)}", nets, res["calibration"], types["named_defects"], quality, conformal(run))
 
     def __call__(self, signals: dict[str, np.ndarray]) -> tuple[ChildResult, dict[str, list[float]]]:
         rows, windows = _child_rows(signals), {}
         tables = [metrics.patient_table(train.predict(m, rows, signals, CPU, attention=windows if i == 0 else None)) for i, m in enumerate(self.models)]
         t = metrics.apply(metrics.ensemble_table(tables), self.calibration).iloc[0]
-        verdict = ZONES[int(t.zone)]
+        verdict = conformal_zone(float(t.score), self.guarantee) if self.guarantee else ZONES[int(t.zone)]
         defect = None
         if verdict == Zone.signs:
             p = np.array([t[f"p_{k}"] for k in TYPES])
             best = TYPES[int(p.argmax())]
             defect = Defect(code=best if best in self.named else "other", probability=round(float(p.max() / p.sum()), 3))
         att = {k: attention_map(windows[k], len(x)) for k, x in signals.items()}
-        return ChildResult(verdict=verdict, score=round(float(t.score), 3), threshold=round(float(self.calibration["main"]), 3),
+        signs_from = max(self.guarantee["signs_from"], self.guarantee["none_until"]) if self.guarantee else self.calibration["main"]
+        return ChildResult(verdict=verdict, score=round(float(t.score), 3), threshold=round(float(signs_from), 3),
                            murmur_probability=round(float(t.p_present), 3),
                            unreadable_probability=round(float(t.p_unknown), 3), defect=defect), att
 
@@ -197,6 +212,7 @@ class PumpModel:
     head: dict
     scales: dict
     quality: dict
+    guarantee: dict | None = None
 
     @classmethod
     def load(cls, root: Path) -> "PumpModel | None":
@@ -211,7 +227,7 @@ class PumpModel:
         if missing := [k for k, _ in models if k not in res["scales"]]:
             raise ModelError(f"{run}: no scale for folds {missing}")
         quality = {"auroc": round(res["oof"]["auroc"]["value"], 3)} if "oof" in res else {}
-        return cls(f"adults/{run.name}", models, res["head"], res["scales"], quality)
+        return cls(f"adults/{run.name}", models, res["head"], res["scales"], quality, conformal(run))
 
     def __call__(self, signals: dict[str, np.ndarray]) -> Pump:
         df = pd.DataFrame([dict(rec_id=k, patient="p", fold="", ef=np.nan, low=0, irregular=IGNORE, hr_ecg=np.nan, main_id=0) for k in signals])
@@ -220,7 +236,8 @@ class PumpModel:
         for c in adult_eval.X + adult_eval.RAW:
             t[c] = np.mean([p[c].to_numpy() for p in parts], axis=0)        # every network on one scale first, then the mean
         r = adult_eval.apply(t, self.head).iloc[0]
-        return Pump(verdict=ZONES[int(r.zone)], score=round(float(r.score), 3), ef_estimate=round(float(np.clip(r.ef_pred, 0.05, 0.85)), 2))
+        verdict = conformal_zone(float(r.score), self.guarantee) if self.guarantee else ZONES[int(r.zone)]
+        return Pump(verdict=verdict, score=round(float(r.score), 3), ef_estimate=round(float(np.clip(r.ef_pred, 0.05, 0.85)), 2))
 
 
 @dataclass

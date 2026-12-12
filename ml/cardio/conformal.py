@@ -88,11 +88,50 @@ def adults(root: Path) -> pd.DataFrame:
     return pd.DataFrame({"patient": t.patient, "fold": t.fold, "dataset": "hfref", "score": t.score, "y": t.low.astype(int)})
 
 
+def export(kind: str, oof: Path, model: Path, alpha: float) -> dict:
+    """conformal.json next to a served model: the two thresholds on the very score the server computes for it.
+
+    children: thresholds on the out-of-fold patient logits (audible disease: the silent CirCor diagnoses are left out, a stethoscope
+    cannot promise anything about them), turned into the server's score expit(a * logit + b) with the model's own calibration.
+    adults: the out-of-fold aligned answers scored by the model's final head, as the server scores a new person."""
+    from scipy.special import expit
+    metrics = json.loads((model / "metrics.json").read_text())
+    if kind == "children":
+        t = children(oof)
+        t = t[~t.silent]
+        lo, hi = thresholds(t.score.to_numpy(), t.y.to_numpy(), alpha)
+        cal = metrics["calibration"]
+        to_score = lambda v: float(expit(cal["a"] * v + cal["b"])) if np.isfinite(v) else (0.0 if v < 0 else 1.0)
+        signs_from, none_until = to_score(lo), to_score(hi)
+        check = cross_conformal(t, alpha)
+    else:
+        from .adult_eval import score
+        raw = pd.read_csv(oof / "oof_scored.csv", dtype={"fold": str})
+        raw["score"] = score(raw, metrics["head"])
+        t = pd.DataFrame({"fold": raw.fold, "dataset": "hfref", "score": raw.score, "y": raw.low.astype(int)})
+        signs_from, none_until = thresholds(t.score.to_numpy(), t.y.to_numpy(), alpha)
+        check = cross_conformal(t, alpha)
+    out = {"alpha": alpha, "signs_from": signs_from, "none_until": none_until, "ill": int(t.y.sum()), "healthy": int((t.y == 0).sum()),
+           "cross_conformal": {k: check[k] for k in ("missed_ill", "false_alarm", "unclear", "sens_when_clear", "spec_when_clear")},
+           "rule": "signs if score >= signs_from and score > none_until; no signs if score <= none_until and score < signs_from; "
+                   "otherwise unclear"}
+    (model / "conformal.json").write_text(json.dumps(out, indent=1))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=Path, default=Path("runs/students"))
     ap.add_argument("--out", type=Path, default=Path("runs/conformal"))
+    ap.add_argument("--export", choices=("children", "adults"), help="write conformal.json next to a served model")
+    ap.add_argument("--oof", type=Path, help="the run with the out-of-fold answers of that model")
+    ap.add_argument("--model", type=Path, help="the served model's folder (models/...)")
+    ap.add_argument("--alpha", type=float, help="0.05 for children, 0.10 for adults unless said otherwise")
     a = ap.parse_args()
+    if a.export:
+        alpha = a.alpha if a.alpha is not None else (0.05 if a.export == "children" else 0.10)
+        print(json.dumps(export(a.export, a.oof, a.model, alpha), indent=1))
+        return
     report = {}
     kids = children(a.runs / "children_student")
     tables = {"children_audible": kids[~kids.silent].reset_index(drop=True),      # what a stethoscope can hear
