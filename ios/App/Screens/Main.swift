@@ -1,7 +1,6 @@
 import AuscultKit
 import Observation
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Where the signed-in person is: the chat, a page pushed over it, the menu, the "how to record" sheet.
 @MainActor @Observable
@@ -78,8 +77,6 @@ struct ChatScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @FocusState private var typing: Bool
-    @State private var picking = false                    // a plain flag, like seeu's: the picker is shown while it is true
-    @State private var target: Router.Import = .chat      // what the files are for; set before the picker opens, never while
     @State private var reading = false
 
     var body: some View {
@@ -114,23 +111,19 @@ struct ChatScreen: View {
         .background(Palette.paper.ignoresSafeArea())
         .sensoryFeedback(.impact(weight: .light), trigger: chat.messages.filter(\.isMine).count)
         .sensoryFeedback(.success, trigger: chat.messages.last(where: { $0.kind == .analysis })?.id)
-        // A request from a button (the paperclip, «Выбрать файлы сразу», «+ Файл» at a point) opens the picker. Its settings are the
-        // same every time: any file (WAV or FLAC is checked after picking, with words a person understands), several at once.
+        // A request from a button (the paperclip, «Выбрать файлы сразу», «+ Файл» at a point) opens the Files picker, which copies the
+        // picked files into the app (see FilePicker: why not .fileImporter).
         .onChange(of: router.importing) { _, request in
-            guard let request else { return }
+            guard let goal = request else { return }
             router.importing = nil
-            target = request
-            picking = true
-        }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result, !urls.isEmpty else { return }
-            let goal = target
-            reading = true
-            Task {
-                // read off the main thread: a coordinated read there can wait for ever, and then «Открыть» seems to do nothing
-                let files = await FileReading.readAll(urls)
-                reading = false
-                deliver(files, of: urls.count, to: goal)
+            FilePicker.shared.present { urls in
+                guard !urls.isEmpty else { return }
+                reading = true
+                Task { @MainActor in
+                    let files = await FileReading.readAll(urls)
+                    reading = false
+                    deliver(files, of: urls.count, to: goal)
+                }
             }
         }
         .overlay(alignment: .bottom) {
@@ -521,28 +514,5 @@ struct FlowLayout: Layout {
             rows[rows.count - 1].height = max(rows[rows.count - 1].height, s.height)
         }
         return rows
-    }
-}
-
-
-/// Reading a picked file: inside its security scope and through a file coordinator, so a file that lives in iCloud is downloaded
-/// first instead of silently giving nothing.
-enum FileReading {
-    /// All picked files, read in the background (never on the main thread), the way seeu reads attachments.
-    static func readAll(_ urls: [URL]) async -> [(name: String, data: Data)] {
-        await Task.detached(priority: .userInitiated) { urls.compactMap(read) }.value
-    }
-
-    /// One file inside its security scope and through a file coordinator, so a file in iCloud is downloaded first.
-    nonisolated static func read(_ url: URL) -> (name: String, data: Data)? {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        var data: Data?
-        var error: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &error) { readable in
-            data = try? Data(contentsOf: readable)
-        }
-        if data == nil { data = try? Data(contentsOf: url) }
-        return data.map { (url.lastPathComponent, $0) }
     }
 }
