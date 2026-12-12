@@ -13,6 +13,9 @@ HFREF_FILES = {"HFrEF_5_folds": "a84763772612104afb2c2b4bcabcedd8", "HFrEF_commu
 M2D_ZIP = "https://github.com/nttcslab/m2d/releases/download/v0.1.0/m2d_vit_base-80x608p16x16-220930-mr7_enconly.zip"
 ZCH_ZIP = "https://github.com/WeiJieOvO/ZCHSound-Dataset/raw/main/ZCHSound.zip"
 ZCH_SHA256 = "112432cb10c5ab768cabf217f0a090a20bd0102b093d8b42dbdabc19e39b58b7"    # Git LFS object id
+# PhysioNet/CinC 2016: recordings and their hand-corrected heart cycle annotations (Liu et al., Physiol Meas 2016): the external test of
+# the segmentation (other stethoscopes, mostly adults)
+PHYSIONET_2016 = "https://physionet-open.s3.amazonaws.com/challenge-2016/1.0.0"
 
 
 def fetch(url: str, dst: Path, retries: int = 4) -> Path:
@@ -60,13 +63,16 @@ def _archive(url: str, root: Path, name: str, digest: str | None = None) -> None
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, default=Path("data"))
-    p.add_argument("--set", choices=("children", "adults"), required=True)
+    p.add_argument("--set", choices=("children", "adults", "physionet2016"), required=True)
     a = p.parse_args()
     a.root.mkdir(parents=True, exist_ok=True)
     _archive(M2D_ZIP, a.root, "m2d")
     if a.set == "children":
         _archive(CIRCOR_ZIP, a.root, "circor")
         _archive(ZCH_ZIP, a.root, "zchsound", ZCH_SHA256)
+    elif a.set == "physionet2016":
+        _archive(f"{PHYSIONET_2016}/training.zip", a.root, "physionet2016")
+        _archive(f"{PHYSIONET_2016}/annotations.zip", a.root, "physionet2016_annotations")
     else:
         for name, md5 in HFREF_FILES.items():
             _archive(f"{HFREF}/{name}.zip?download=1", a.root, name, md5)

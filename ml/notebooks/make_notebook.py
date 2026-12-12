@@ -276,7 +276,47 @@ student_cells = [
     code(STUDENT_FINISH),
 ]
 
-for name, content in (("children", cells), ("adults", adult_cells), ("children_final", final_cells), ("students", student_cells)):
+LOCKED = """# закрытый тест должен совпасть с тем, на котором проверялись детские модели (отпечаток списка людей)
+import hashlib
+import pandas as pd
+m = pd.read_csv(f"{DATA}/manifest.csv", dtype={"fold": str}, keep_default_na=False)
+test = sorted(m[m.fold == "test"].patient.unique())
+print("людей в закрытом тесте:", len(test))
+assert hashlib.sha1(",".join(test).encode()).hexdigest() == "8a036a61985666098835383722197af67a0461d6", "разбиение изменилось: тест открывать нельзя"
+"""
+
+SEG_FINISH = """report()
+weights = pathlib.Path(RUN).parent / f"{NAME}_weights.zip"
+with zipfile.ZipFile(weights, "w", zipfile.ZIP_STORED) as z:
+    for f in pathlib.Path(RUN, "segnet").rglob("model.pt"):
+        z.write(f, f"segnet/{f.relative_to(pathlib.Path(RUN, 'segnet'))}")
+!ls -la {RUN}/.."""
+
+segmentation_cells = [
+    md("# Сердечный цикл и описание шума\n\nСеть размечает каждые 10 мс: тон S1, систола, тон S2, диастола, и где звучит шум. "
+       "Полумарковская модель (Витерби по длительностям) превращает это в удары: пульс, ритм, длительности. По выровненному среднему "
+       "удару шум описывается как у кардиолога: фаза, форма, громкость, высота, характер, точка, где громче.\n\n"
+       "**Kaggle:** Settings → Accelerator → *GPU T4 x2*, Internet → *On*, затем *Save Version → Save & Run All*."),
+    code(SETUP.format(bundle=bundle(), name="segmentation")),
+    code(HELPERS),
+    md("## 1. Тесты, данные (CirCor с разметкой циклов, PhysioNet 2016 с ручной разметкой), разбиение по людям"),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\nstep('cardio.download', '--root', DATA, '--set', 'children')\n"
+         "step('cardio.download', '--root', DATA, '--set', 'physionet2016')\nstep('cardio.manifest', '--root', DATA)"),
+    code(LOCKED),
+    md("## 2. Сеть сегментации: пять частей по людям CirCor\n\nЗакрытый тест не участвует: ни в обучении, ни в выборе."),
+    code("train('segnet', '--epochs', 25, '--steps', 120, '--batch', 32, module='cardio.segment_net')\nreport()"),
+    md("## 3. Качество разметки\n\nCirCor – по частям, которые сеть не видела; PhysioNet 2016 – внешний тест: другие стетоскопы, "
+       "в основном взрослые. Тон найден, если его центр не дальше 60 мс от размеченного."),
+    code("step('cardio.segment_eval', '--root', DATA, '--out', f'{RUN}/segnet_eval', '--net', f'{RUN}/segnet')\nreport()"),
+    md("## 4. Описание шума\n\nСначала по ручной разметке циклов (потолок метода), затем по разметке сети (как будет в приложении)."),
+    code("step('cardio.murmur_eval', '--root', DATA, '--states', 'truth', '--out', f'{RUN}/murmur')\n"
+         "step('cardio.murmur_eval', '--root', DATA, '--states', 'net', '--net', f'{RUN}/segnet', '--out', f'{RUN}/murmur')\nreport()"),
+    md("## 5. Результаты\n\n`segmentation_report.zip` – цифры для разбора. `segmentation_weights.zip` – веса сети, для сервера."),
+    code(SEG_FINISH),
+]
+
+for name, content in (("children", cells), ("adults", adult_cells), ("children_final", final_cells), ("students", student_cells),
+                      ("segmentation", segmentation_cells)):
     out = ML / "notebooks" / f"{name}.ipynb"
     out.write_text(json.dumps({"cells": content, "metadata": {"accelerator": "GPU", "kernelspec": {"name": "python3", "display_name": "Python 3"},
                                                                "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5},

@@ -7,7 +7,7 @@ can take away the quiet low sounds the heart makes.
 
 Is it a heart at all: two rules, measured with decode() itself on 11 153 heart recordings of all the datasets (children, adults,
 arrhythmia, noisy wards, recordings a cardiologist could not judge) and 246 other sounds (200 everyday sounds of 50 kinds from ESC-50,
-speech of six people and three synthetic voices, music, tones, hum, noise). Both work in the band the models hear (25-400 Hz at 2000 Hz).
+speech of six people and three synthetic voices, music, tones, hum, noise). Both work on the signal the models hear (2000 Hz, 25-800 Hz).
 - A pitch: voice, singing, music, a tone, an animal repeat their waveform at 90-400 Hz; heart sounds are thuds and clicks that do not.
   The median YIN aperiodicity of the loudest frames below 0.5: all the speech and the tones above 90 Hz, 25 of 10 637 good heart
   recordings (0.24%).
