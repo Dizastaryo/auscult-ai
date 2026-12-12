@@ -122,6 +122,7 @@ struct GhostButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Typo.sans(15, .medium))
+            .lineLimit(1).minimumScaleFactor(0.75)          // «Жүйе туралы» once wrapped onto two lines
             .foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, minHeight: height)
             .padding(.horizontal, 12)

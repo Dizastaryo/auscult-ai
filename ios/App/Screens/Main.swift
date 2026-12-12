@@ -39,6 +39,7 @@ struct MainView: View {
                     case .legal(let id): LegalView(document: Legal.all.first { $0.id == id } ?? Legal.terms)
                     }
                 }
+                .toolbarRole(.editor)          // the back button is a bare chevron: the system's «Назад» would ignore the app's language
         }
         .environment(\.zoomNamespace, zoom)
         .overlay { DrawerView().allowsHitTesting(router.drawer) }
