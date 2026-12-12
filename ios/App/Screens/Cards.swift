@@ -152,7 +152,8 @@ struct ResultCardView: View {
                     Divider1()
                     // a value is never cut: "снижения нет" shortened to "снижен…" would read as the opposite
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
-                        Text(r.label).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                        // the label keeps its words whole ("Похоже на" once broke into syllables); the value wraps instead
+                        Text(r.label).foregroundStyle(Palette.ink2).fixedSize()
                         Spacer(minLength: 0)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(r.value).font(r.mono ? Typo.mono(15, .medium) : Typo.sans(15, .semibold)).multilineTextAlignment(.trailing)
