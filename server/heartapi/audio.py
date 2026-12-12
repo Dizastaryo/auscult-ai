@@ -15,8 +15,9 @@ speech of six people and three synthetic voices, music, tones, hum, noise). Both
   less than 2.2 times, or the sound is there more than 75% of the time: 3 of the 10 637 (0.03%).
 Together: 0.26% of good heart recordings turned away, 5% of the poor ones, none of the 264 with arrhythmia on the ECG; the same heart
 recordings re-encoded as M4A, MP3 or Opus: 0.7-1%. Turned away: all the speech, music, tones, hum and noise, and 57% of the everyday
-sounds. What gets through are beats that are not a heart (steps, knocks, claps, a drum at a pulse's pace): they are not what anyone
-sends as a stethoscope recording, and the verdict names the file it came from.
+sounds (every pitched one: a cat, a siren, bells, a crying baby). What gets through are short knocks and bursts with pauses between
+them (steps, claps, typing, thunder, breathing, waves): nobody sends these as a stethoscope recording, and the verdict names the file
+it came from. Reproduce: python server/tools/heart_check.py
 """
 import io
 from dataclasses import dataclass
