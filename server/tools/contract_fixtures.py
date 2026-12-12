@@ -45,7 +45,7 @@ def main() -> None:
     tmp = Path(tempfile.mkdtemp())
     claude, bridge = FakeClaude(), FakeBridge()
     cfg = Settings.from_env(models_dir=models(tmp / "models"), data_dir=tmp, database_url=f"sqlite:///{(tmp / 'a.db').as_posix()}", api_key=None,
-                            bridge_url="http://bridge", bridge_secret=SECRET, wa_number="77000000001", admin_email=None, admin_password=None,
+                            bridge_url="http://bridge", bridge_secret=SECRET, wa_number="77000000001", admin_login=None, admin_password=None,
                             demo_code="2468")
     saved = {}
 

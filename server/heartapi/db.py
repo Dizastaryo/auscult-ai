@@ -153,7 +153,7 @@ class UserSession(Base):
 class Admin(Base):
     __tablename__ = "admins"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    email: Mapped[str] = mapped_column(String(120), unique=True)
+    login: Mapped[str] = mapped_column("email", String(120), unique=True)      # the column kept its first name
     password_hash: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTC, default=now)
     last_login_at: Mapped[datetime | None] = mapped_column(UTC)

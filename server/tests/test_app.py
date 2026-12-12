@@ -19,7 +19,7 @@ from heartapi.settings import Settings
 from test_api import heart, models, wav  # noqa: F401  (models is a fixture)
 
 SECRET = "bridge-secret"
-ADMIN = ("admin@example.org", "correct horse battery")
+ADMIN = ("admin", "correct horse battery")
 
 
 class FakeClaude:
@@ -68,7 +68,7 @@ class FakeBridge:
 def world(models, tmp_path):
     claude, bridge = FakeClaude(), FakeBridge()
     cfg = Settings.from_env(models_dir=models, data_dir=tmp_path, database_url=f"sqlite:///{(tmp_path / 'a.db').as_posix()}", api_key=None,
-                            bridge_url="http://bridge", bridge_secret=SECRET, wa_number="77000000001", admin_email=ADMIN[0],
+                            bridge_url="http://bridge", bridge_secret=SECRET, wa_number="77000000001", admin_login=ADMIN[0],
                             admin_password=ADMIN[1], demo_code="2468")
     with TestClient(create_app(settings=cfg, claude=claude, bridge_transport=httpx.MockTransport(bridge.handler), panel=tmp_path / "none")) as c:
         yield SimpleNamespace(c=c, claude=claude, bridge=bridge, tmp=tmp_path)
@@ -83,7 +83,7 @@ def login(c, phone="+77011234567") -> dict:
 
 
 def admin_headers(c) -> dict:
-    return {"Authorization": "Bearer " + c.post("/admin/api/login", json={"email": ADMIN[0], "password": ADMIN[1]}).json()["token"]}
+    return {"Authorization": "Bearer " + c.post("/admin/api/login", json={"login": ADMIN[0], "password": ADMIN[1]}).json()["token"]}
 
 
 def valid_conversation(messages: list[dict]) -> None:
@@ -374,7 +374,7 @@ def test_kept_audio_and_deleting_everything(world):
 
 def test_admin_panel_api(world):
     c = world.c
-    assert c.post("/admin/api/login", json={"email": ADMIN[0], "password": "wrong"}).status_code == 401
+    assert c.post("/admin/api/login", json={"login": ADMIN[0], "password": "wrong"}).status_code == 401
     assert c.get("/admin/api/overview").status_code == 401
     a = admin_headers(c)
     h = login(c)
@@ -478,7 +478,7 @@ def test_mock_login_only_when_switched_on(world, models, tmp_path):
     """TEMPORARY mock login: off by default (404); with AUTH_MOCK it signs in one test account, which then works like any other."""
     assert world.c.post("/v1/auth/mock").status_code == 404
     cfg = Settings.from_env(models_dir=models, data_dir=tmp_path / "m", database_url=f"sqlite:///{(tmp_path / 'm.db').as_posix()}",
-                            api_key=None, bridge_url="http://bridge", bridge_secret=SECRET, admin_email=None, admin_password=None,
+                            api_key=None, bridge_url="http://bridge", bridge_secret=SECRET, admin_login=None, admin_password=None,
                             demo_code=None, auth_mock=True)
     with TestClient(create_app(settings=cfg, claude=FakeClaude(), bridge_transport=httpx.MockTransport(FakeBridge().handler),
                                panel=tmp_path / "none")) as c:

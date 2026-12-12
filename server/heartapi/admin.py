@@ -21,18 +21,23 @@ router = APIRouter(prefix="/admin/api", tags=["admin"])
 VERDICTS = ("no_signs", "unclear", "signs", "urgent")
 
 
-def bootstrap(s: Session, email: str | None, password: str | None) -> None:
-    """The first administrator comes from ADMIN_EMAIL / ADMIN_PASSWORD; later changes of the variables update the password."""
-    if not email or not password:
+def bootstrap(s: Session, login: str | None, password: str | None) -> None:
+    """The administrator is the one in ADMIN_LOGIN / ADMIN_PASSWORD. A new password closes the old sessions; a new login replaces the
+    old administrator, so an account that is no longer in the settings cannot sign in."""
+    if not login or not password:
         return
-    a = s.scalars(select(Admin).where(Admin.email == email)).first()
+    for old in s.scalars(select(Admin).where(Admin.login != login)):
+        s.execute(AdminSession.__table__.delete().where(AdminSession.admin_id == old.id))
+        s.delete(old)
+        audit(s, old.login, "admin_removed")
+    a = s.scalars(select(Admin).where(Admin.login == login)).first()
     if a is None:
-        s.add(Admin(email=email, password_hash=hash_password(password)))
-        audit(s, email, "admin_created")
+        s.add(Admin(login=login, password_hash=hash_password(password)))
+        audit(s, login, "admin_created")
     elif not check_password(password, a.password_hash):
         a.password_hash = hash_password(password)
         s.execute(AdminSession.__table__.delete().where(AdminSession.admin_id == a.id))
-        audit(s, email, "admin_password_changed")
+        audit(s, login, "admin_password_changed")
 
 
 def current_admin(request: Request, authorization: str = Header("", include_in_schema=False)) -> str:
@@ -42,11 +47,11 @@ def current_admin(request: Request, authorization: str = Header("", include_in_s
         row = s.scalars(select(AdminSession).where(AdminSession.token_hash == digest(authorization[7:].strip()))).first()
         if row is None or row.expires_at < now():
             raise Refusal(401, "unauthorized", "Сессия закончилась, войдите снова.")
-        return s.get(Admin, row.admin_id).email
+        return s.get(Admin, row.admin_id).login
 
 
 class Login(BaseModel):
-    email: str
+    login: str
     password: str
 
 
@@ -55,15 +60,16 @@ def login(body: Login, request: Request):
     if not request.app.state.limits["admin"].hit(client_ip(request)):
         raise Refusal(429, "too_many", "Слишком много попыток. Подождите 10 минут.")
     with db(request).session() as s:
-        a = s.scalars(select(Admin).where(Admin.email == body.email.strip().lower())).first()
+        name = body.login.strip().lower()
+        a = s.scalars(select(Admin).where(Admin.login == name)).first()
         if a is None or not check_password(body.password, a.password_hash):
-            audit(s, body.email.strip().lower()[:120], "admin_login_failed", ip=client_ip(request))
-            raise Refusal(401, "wrong_password", "Неверная почта или пароль.")
+            audit(s, name[:120], "admin_login_failed", ip=client_ip(request))
+            raise Refusal(401, "wrong_password", "Неверный логин или пароль.")
         t = token()
         s.add(AdminSession(admin_id=a.id, token_hash=digest(t), expires_at=now() + timedelta(hours=settings(request).admin_session_hours)))
         a.last_login_at = now()
-        audit(s, a.email, "admin_login", ip=client_ip(request))
-        return {"token": t, "email": a.email}
+        audit(s, a.login, "admin_login", ip=client_ip(request))
+        return {"token": t, "login": a.login}
 
 
 @router.post("/logout", status_code=204)
@@ -74,7 +80,7 @@ def logout(request: Request, authorization: str = Header(""), who: str = Depends
 
 @router.get("/me")
 def me(who: str = Depends(current_admin)):
-    return {"email": who}
+    return {"login": who}
 
 
 # ---------- overview

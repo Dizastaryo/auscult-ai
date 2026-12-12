@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { api, session, type ApiError } from '../api'
 import { Logo } from '../parts/ui'
 
-export default function Login({ onIn }: { onIn: (email: string) => void }) {
-  const [email, setEmail] = useState('')
+export default function Login({ onIn }: { onIn: (login: string) => void }) {
+  const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -13,9 +13,9 @@ export default function Login({ onIn }: { onIn: (email: string) => void }) {
     setBusy(true)
     setError(null)
     try {
-      const r = await api<{ token: string; email: string }>('/login', { method: 'POST', json: { email, password } })
+      const r = await api<{ token: string; login: string }>('/login', { method: 'POST', json: { login, password } })
       session.set(r.token)
-      onIn(r.email)
+      onIn(r.login)
     } catch (err) {
       setError((err as ApiError).message)
     } finally {
@@ -39,8 +39,8 @@ export default function Login({ onIn }: { onIn: (email: string) => void }) {
           </div>
         </div>
         <label className="field">
-          <span>Почта</span>
-          <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+          <span>Логин</span>
+          <input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={login} onChange={(e) => setLogin(e.target.value)} autoFocus />
         </label>
         <label className="field">
           <span>Пароль</span>

@@ -30,7 +30,7 @@ models/
 cp .env.example .env
 ```
 
-Обязательно заполнить `BRIDGE_SECRET`, `ADMIN_EMAIL` и `ADMIN_PASSWORD`.
+Обязательно заполнить `BRIDGE_SECRET`, `ADMIN_LOGIN` и `ADMIN_PASSWORD`.
 `ANTHROPIC_API_KEY` нужен для ИИ-помощника. Без него проверка работает по кнопкам, а результат объясняется готовыми текстами.
 
 ## 3. Запуск
@@ -83,7 +83,7 @@ docker compose up -d --build
 
 ```
 # сервер (из папки server, с установленными ml и server)
-MODELS_DIR=../models ADMIN_EMAIL=a@b.c ADMIN_PASSWORD=... BRIDGE_SECRET=dev uvicorn heartapi.app:app --reload
+MODELS_DIR=../models ADMIN_LOGIN=admin ADMIN_PASSWORD=... BRIDGE_SECRET=dev uvicorn heartapi.app:app --reload
 # мост
 cd bridge && npm install && BRIDGE_SECRET=dev npm start
 # админка: dev-сервер с прокси на :8000

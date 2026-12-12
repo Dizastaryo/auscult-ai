@@ -27,7 +27,7 @@ const WA_STATE: Record<string, string> = {
   unreachable: 'мост недоступен',
 }
 
-function Shell({ email, onExit }: { email: string; onExit: () => void }) {
+function Shell({ login, onExit }: { login: string; onExit: () => void }) {
   const wa = useApi<{ bridge: BridgeStatus }>('/whatsapp', 15000)
   const state = wa.data?.bridge.state
   return (
@@ -51,7 +51,7 @@ function Shell({ email, onExit }: { email: string; onExit: () => void }) {
         </nav>
         <div className="side-foot">
           <div className="who">
-            <span>{email}</span>
+            <span>{login}</span>
           </div>
           <button className="side-out" onClick={onExit}>
             <Icon name="out" /> Выйти
@@ -76,14 +76,14 @@ function Shell({ email, onExit }: { email: string; onExit: () => void }) {
 }
 
 export default function App() {
-  const [email, setEmail] = useState<string | null>(null)
+  const [login, setLogin] = useState<string | null>(null)
   const [checked, setChecked] = useState(!session.get())
 
-  useEffect(() => onLogout(() => setEmail(null)), [])
+  useEffect(() => onLogout(() => setLogin(null)), [])
   useEffect(() => {
     if (!session.get()) return
-    api<{ email: string }>('/me')
-      .then((r) => setEmail(r.email))
+    api<{ login: string }>('/me')
+      .then((r) => setLogin(r.login))
       .catch(() => session.clear())
       .finally(() => setChecked(true))
   }, [])
@@ -91,13 +91,13 @@ export default function App() {
   const exit = async () => {
     await api('/logout', { method: 'POST' }).catch(() => {})
     session.clear()
-    setEmail(null)
+    setLogin(null)
   }
 
   if (!checked) return <div className="boot"><Logo size={40} /></div>
   return (
     <BrowserRouter basename="/admin">
-      {email ? <Shell email={email} onExit={exit} /> : <Login onIn={setEmail} />}
+      {login ? <Shell login={login} onExit={exit} /> : <Login onIn={setLogin} />}
     </BrowserRouter>
   )
 }

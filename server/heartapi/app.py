@@ -72,7 +72,7 @@ def create_app(models_dir: Path | str | None = None, api_key: str | None = None,
         st.db = Database(cfg.database_url)
         st.db.create()
         with st.db.session() as s:
-            admin.bootstrap(s, cfg.admin_email, cfg.admin_password)
+            admin.bootstrap(s, cfg.admin_login, cfg.admin_password)
         client = claude if claude is not None else make_claude()
         st.assistant = Assistant(client, cfg.claude_model, cfg.claude_effort) if client is not None else None
         st.bridge = Bridge(cfg.bridge_url, cfg.bridge_secret, transport=bridge_transport)
