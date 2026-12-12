@@ -188,6 +188,12 @@ def new_chat(request: Request, user: User = Depends(current_user)):
             s.flush()
             s.add(Message(chat_id=c.id, role="assistant", kind="text", text=GREETING))      # the model sees it through its instructions
             s.flush()
+        else:
+            # a chat kept empty since an earlier version greets with today's words (it once still said "Я Auscult")
+            for m in c.messages:
+                if m.role == "assistant" and m.kind == "text" and not m.llm and m.text != GREETING:
+                    m.text = GREETING
+            c.updated_at = now()
         return {**chat_out(c), "messages": [message_out(m) for m in c.messages]}
 
 

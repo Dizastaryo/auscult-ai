@@ -553,6 +553,10 @@ def test_opening_the_app_does_not_fill_the_history(world):
     first = c.post("/v1/chats", headers=h).json()
     again = c.post("/v1/chats", headers=h).json()
     assert again["id"] == first["id"] and len(again["messages"]) == 1          # one greeting, not two chats
+    from heartapi import chats as chats_mod
+    with c.app.state.db.session() as s:                                         # a greeting written by an earlier version
+        s.query(chats_mod.Message).filter_by(chat_id=first["id"]).update({"text": "Здравствуйте! Я Auscult."})
+    assert c.post("/v1/chats", headers=h).json()["messages"][0]["text"] == chats_mod.GREETING
     assert c.get("/v1/chats", headers=h).json() == []
     claude.script = [text("Кого проверяем?")]
     c.post(f"/v1/chats/{first['id']}/messages", json={"text": "Здравствуйте"}, headers=h)
