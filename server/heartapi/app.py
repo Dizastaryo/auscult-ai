@@ -1,4 +1,4 @@
-"""Auscult server.  Run: uvicorn heartapi.app:app  (settings: .env.example)
+"""Tyńda server.  Run: uvicorn heartapi.app:app  (settings: .env.example)
 
 For the app (Bearer session):   /v1/auth/*, /v1/me, /v1/people, /v1/chats, /v1/results
 For the bridge (shared secret): /internal/whatsapp/incoming
@@ -81,7 +81,7 @@ def create_app(models_dir: Path | str | None = None, api_key: str | None = None,
         await st.bridge.close()
         st.db.engine.dispose()
 
-    app = FastAPI(title="Auscult API", version="1.0", lifespan=lifespan, responses={c: {"model": ErrorBody} for c in (401, 404, 413, 422, 503)})
+    app = FastAPI(title="Tyńda API", version="1.0", lifespan=lifespan, responses={c: {"model": ErrorBody} for c in (401, 404, 413, 422, 503)})
     origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
     if origins:            # the panel is served from the same origin; this is only for `npm run dev`
         app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tyńda — логотип</title>
+<style>
+  @font-face { font-family: "Literata"; src: url("../../ios/App/Fonts/Literata.ttf"); }
+  @font-face { font-family: "Literata"; font-style: italic; src: url("../../ios/App/Fonts/Literata-Italic.ttf"); }
+  @font-face { font-family: "Onest"; src: url("../../ios/App/Fonts/Onest.ttf"); }
+  :root { --paper: #F4F6F8; --card: #FFFFFF; --ink: #0F1B2A; --ink3: rgba(15,27,42,.55); --line: rgba(15,27,42,.09); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 "Onest", system-ui, sans-serif; }
+  header { padding: 56px 48px 24px; max-width: 1240px; margin: 0 auto; }
+  h1 { font: 600 44px/1.1 "Onest", sans-serif; letter-spacing: -1px; margin: 0; }
+  header p { color: var(--ink3); margin: 10px 0 0; max-width: 760px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 8px 48px 80px; display: grid; gap: 28px; }
+  .v { background: var(--card); border-radius: 28px; padding: 32px; display: grid; grid-template-columns: 240px 1fr; gap: 36px;
+       box-shadow: 0 10px 28px rgba(15,27,42,.07), 0 1px 2px rgba(15,27,42,.05); }
+  .num { font: 500 13px "Onest"; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); }
+  .v h2 { font: 600 26px/1.2 "Onest", sans-serif; margin: 6px 0 8px; letter-spacing: -.3px; }
+  .v .idea { color: rgba(15,27,42,.74); margin: 0 0 20px; max-width: 640px; }
+  .hero svg { width: 240px; height: 240px; display: block; filter: drop-shadow(0 14px 22px rgba(15,27,42,.18)); }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; }
+  .sizes { display: flex; gap: 16px; align-items: flex-end; }
+  .sizes svg { display: block; }
+  .sizes span { display: block; text-align: center; font: 11px "Onest"; color: var(--ink3); margin-top: 6px; }
+  .home { border-radius: 22px; padding: 20px 26px 16px; display: flex; gap: 22px; }
+  .home.light { background: linear-gradient(160deg, #dfe8f1, #eef1ea); }
+  .home.dark { background: linear-gradient(160deg, #0d131b, #1b2230); }
+  .app { width: 62px; text-align: center; font: 11px "Onest"; }
+  .home.light .app { color: #0F1B2A; } .home.dark .app { color: #fff; }
+  .app svg { width: 62px; height: 62px; display: block; margin-bottom: 5px; }
+  .ghost { width: 62px; height: 62px; border-radius: 14px; margin-bottom: 5px; }
+  .home.light .ghost { background: rgba(255,255,255,.55); } .home.dark .ghost { background: rgba(255,255,255,.1); }
+  .lockup { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-radius: 18px; border: 1px solid var(--line); }
+  .lockup svg { width: 52px; height: 52px; }
+  .word { font: 600 38px/1 "Onest", sans-serif; letter-spacing: -1px; }
+  .tag { font: 13px "Onest"; color: var(--ink3); margin-top: 5px; }
+  footer { max-width: 1240px; margin: 0 auto; padding: 0 48px 64px; color: var(--ink3); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tyńda · Тыңда</h1>
+  <p>Выбран знак «Щит и стетоскоп». Ниже он сам и четыре его вариации: тот же рисунок в разных цветах и стилях.
+  Слоган: <b>Жүрегіңді тыңда</b> — «Слушай своё сердце».</p>
+</header>
+<main id="variants"></main>
+<footer>Нажмите на большую иконку, чтобы скачать её как SVG.</footer>
+
+<script>
+// Every mark is drawn in a 100×100 box; the icon adds the iOS squircle filled by the variant's background.
+// The chosen sign: a shield (protection, trust) with a stethoscope inside. Five finishes of the same drawing.
+const SHIELD = "M50 8 L84 21 L84 47 C 84 70 70 84 50 93 C 30 84 16 70 16 47 L16 21 Z";
+function steth(color, w = 4.6, dot) {
+  return `
+    <circle cx="37" cy="27" r="3.6" fill="${color}"/><circle cx="63" cy="27" r="3.6" fill="${color}"/>
+    <path d="M37 30 C 35 44 41 50 50 52 C 59 50 65 44 63 30" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>
+    <path d="M50 52 L50 61 C 50 67 53 70 57.5 70" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>
+    <circle cx="64" cy="70" r="6.8" fill="none" stroke="${color}" stroke-width="${w}"/>
+    ${dot ? `<circle cx="64" cy="70" r="2.4" fill="${dot}"/>` : ""}`;
+}
+
+const V = [
+  {
+    name: "Выбранный: синий щит",
+    idea: "Ваш выбор: синий щит с градиентом на светлом фоне, внутри белый стетоскоп. Трубка теперь точно входит в головку.",
+    bg: ["#EEF4FA", "#DCE7F2"], word: "#1D4E89",
+    mark: (s) => `<path d="${SHIELD}" fill="url(#sh${s})"/>` + steth("#FFFFFF"),
+    defs: (s) => `<linearGradient id="sh${s}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F80ED"/><stop offset="1" stop-color="#1D4E89"/></linearGradient>`,
+  },
+  {
+    name: "Белый щит на синем",
+    idea: "Наоборот: белый щит на насыщенном синем фоне, стетоскоп синий. Ярче на экране «Домой», особенно на светлых обоях.",
+    bg: ["#2F80ED", "#1A4F9C"], word: "#1A4F9C",
+    mark: () => `<path d="${SHIELD}" fill="#FFFFFF"/>` + steth("#1D5FC2", 4.6, "#5EC2FF"),
+    defs: () => ``,
+  },
+  {
+    name: "Бирюза и золото",
+    idea: "Щит в клинической бирюзе, стетоскоп белый, головка золотая. Цвета флага Казахстана, при этом остаётся медицинским.",
+    bg: ["#F2FAFA", "#DDEFF0"], word: "#0B6F7A",
+    mark: (s) => `<path d="${SHIELD}" fill="url(#tq${s})"/>` + steth("#FFFFFF", 4.6, "#F5C542"),
+    defs: (s) => `<linearGradient id="tq${s}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14A3AE"/><stop offset="1" stop-color="#0B6F7A"/></linearGradient>`,
+  },
+  {
+    name: "Контурный",
+    idea: "Щит и стетоскоп одной белой линией на синем, как современные значки. Лёгкий и строгий, хорошо смотрится рядом с текстом.",
+    bg: ["#2563EB", "#1E3A8A"], word: "#1E3A8A",
+    mark: () => `<path d="${SHIELD}" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round"/>` + steth("#FFFFFF", 4.2),
+    defs: () => ``,
+  },
+  {
+    name: "Ночной, со свечением",
+    idea: "Тёмный фон, щит светится сине-бирюзовым, стетоскоп белый. Самый современный вид, хорошо смотрится на тёмных обоях и рядом с ИИ.",
+    bg: ["#0F1B33", "#060B17"], word: "#0F1B33",
+    mark: (s) => `<path d="${SHIELD}" fill="url(#nt${s})" filter="url(#ng${s})"/>` + steth("#FFFFFF"),
+    defs: (s) => `<linearGradient id="nt${s}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#2563EB"/></linearGradient>
+      <filter id="ng${s}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`,
+  },
+];
+
+let uid = 0;
+function icon(v, size) {
+  const s = ++uid;
+  return `<svg viewBox="0 0 100 100" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${v.name}">
+    <defs><linearGradient id="bg${s}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v.bg[0]}"/><stop offset="1" stop-color="${v.bg[1]}"/></linearGradient>
+      ${v.defs(s)}</defs>
+    <path d="M50 0 C 86 0 100 14 100 50 C 100 86 86 100 50 100 C 14 100 0 86 0 50 C 0 14 14 0 50 0 Z" fill="url(#bg${s})"/>
+    <g transform="translate(10 10) scale(.8)">${v.mark(s)}</g></svg>`;
+}
+function mark(v, size) {
+  const s = ++uid;
+  return `<svg viewBox="0 0 100 100" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="bgm${s}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v.bg[0]}"/><stop offset="1" stop-color="${v.bg[1]}"/></linearGradient>${v.defs(s)}</defs>
+    <rect width="100" height="100" rx="24" fill="url(#bgm${s})"/>
+    <g transform="translate(10 10) scale(.8)">${v.mark(s)}</g></svg>`;
+}
+const others = (n) => Array.from({ length: n }, () => `<div class="app"><div class="ghost"></div>&nbsp;</div>`).join("");
+
+document.getElementById("variants").innerHTML = V.map((v, i) => `
+  <section class="v">
+    <a class="hero" href="#" data-i="${i}" title="Скачать SVG">${icon(v, 240)}</a>
+    <div>
+      <div class="num">Вариант ${i + 1}</div>
+      <h2>${v.name}</h2>
+      <p class="idea">${v.idea}</p>
+      <div class="row">
+        <div class="sizes">
+          <div>${icon(v, 60)}<span>60</span></div><div>${icon(v, 40)}<span>40</span></div><div>${icon(v, 29)}<span>29</span></div>
+        </div>
+        <div class="home light">${others(1)}<div class="app">${icon(v, 62)}Tyńda</div>${others(2)}</div>
+        <div class="home dark">${others(1)}<div class="app">${icon(v, 62)}Tyńda</div>${others(2)}</div>
+      </div>
+      <div class="row" style="margin-top:22px">
+        <div class="lockup">${mark(v, 52)}<div><div class="word" style="color:${v.word}">Tyńda</div><div class="tag">Жүрегіңді тыңда · Слушай своё сердце</div></div></div>
+      </div>
+    </div>
+  </section>`).join("");
+
+document.querySelectorAll(".hero").forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault();
+  const link = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(new Blob([a.querySelector("svg").outerHTML], { type: "image/svg+xml" })), download: `tynda-logo-${+a.dataset.i + 1}.svg` });
+  link.click();
+}));
+</script>
+</body>
+</html>

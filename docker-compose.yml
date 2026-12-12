@@ -1,4 +1,4 @@
-# Auscult: server (API + admin panel) and the WhatsApp bridge.
+# Tyńda: server (API + admin panel) and the WhatsApp bridge.
 #   cp .env.example .env   # fill in the secrets
 #   docker compose up -d --build
 # Then open http://<host>:8000/admin, sign in, and link the service number on the WhatsApp page.

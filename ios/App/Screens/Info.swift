@@ -99,7 +99,7 @@ struct AboutView: View {
                 ])
                 VStack(alignment: .leading, spacing: 8) {
                     SectionTitle(text: "Ограничения")
-                    Text("Auscult **не ставит диагноз** и не заменяет врача. Не подходит для детей младше 3 месяцев. Не услышит болезнь, которая не даёт шума. Нужна запись электронного стетоскопа, а не микрофона телефона.")
+                    Text("Tyńda **не ставит диагноз** и не заменяет врача. Не подходит для детей младше 3 месяцев. Не услышит болезнь, которая не даёт шума. Нужна запись электронного стетоскопа, а не микрофона телефона.")
                         .font(Typo.sans(15)).foregroundStyle(Palette.ink2).lineSpacing(3)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -113,7 +113,7 @@ struct AboutView: View {
                 }
                 .buttonStyle(.plain)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                Text("Auscult \(AppInfo.version) · дипломный проект · модели обучены автором")
+                Text("Tyńda \(AppInfo.version) · дипломный проект · модели обучены автором")
                     .font(Typo.small).foregroundStyle(Palette.ink3).frame(maxWidth: .infinity).multilineTextAlignment(.center)
             }
             .padding(.horizontal, 20).padding(.vertical, 8)

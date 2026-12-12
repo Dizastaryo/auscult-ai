@@ -149,7 +149,7 @@ async def start(request: Request):
             code = login_code()
         req = LoginRequest(code=code, secret_hash=digest(secret), expires_at=now() + timedelta(seconds=st.login_ttl))
         s.add(req)
-    text = f"Код входа в Auscult: {code}"
+    text = f"Код входа в Tyńda: {code}"
     return Started(id=req.id, secret=secret, code=code, number=number, text=text, link=f"https://wa.me/{number}?text={quote(text)}",
                    expires_in=st.login_ttl)
 

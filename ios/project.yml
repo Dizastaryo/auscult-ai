@@ -32,7 +32,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Auscult
+        CFBundleDisplayName: Tyńda
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ru
@@ -42,7 +42,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: [Literata.ttf, Literata-Italic.ttf, Onest.ttf, JetBrainsMono.ttf]
         NSFaceIDUsageDescription: Face ID защищает ваши проверки сердца от чужих глаз.
-        NSLocalNetworkUsageDescription: Auscult подключается к серверу проверки в вашей сети Wi-Fi.
+        NSLocalNetworkUsageDescription: Tyńda подключается к серверу проверки в вашей сети Wi-Fi.
         ITSAppUsesNonExemptEncryption: false
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true      # a server on the laptop or in the local network during a defence

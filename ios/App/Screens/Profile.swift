@@ -102,7 +102,7 @@ struct ProfileView: View {
                     }
                 }
                 if let e = profile.error ?? deleteError { Text(e).font(Typo.small).foregroundStyle(Palette.urgent) }
-                Text("Auscult \(AppInfo.version)").font(Typo.small).foregroundStyle(Palette.ink3)
+                Text("Tyńda \(AppInfo.version)").font(Typo.small).foregroundStyle(Palette.ink3)
             }
             .padding(.horizontal, 20).padding(.bottom, 40)
         }

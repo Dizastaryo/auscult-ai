@@ -112,7 +112,7 @@ def test_whatsapp_login(world):
                                                                        headers={"x-bridge-secret": secret})
     assert hook(s["code"], secret="nope").status_code == 401
     assert hook("000000" if s["code"] != "000000" else "111111").json()["result"] == "unknown"
-    assert hook(s["code"]).json() == {"result": "verified", "reply": "Готово, номер подтверждён. Вернитесь в приложение Auscult."}
+    assert hook(s["code"]).json() == {"result": "verified", "reply": "Готово, номер подтверждён. Вернитесь в приложение Tyńda."}
     first = poll().json()
     assert first["status"] == "verified" and first["user"]["phone"] == "+77011234567" and first["token"]
     assert poll().json() == {"status": "used", "expires_in": 0, "token": None, "user": None}      # handed out exactly once

@@ -20,8 +20,8 @@ from reportlab.pdfgen import canvas
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "out" / "copyright"
-TITLE = "Auscult — мобильная интеллектуальная система раннего выявления патологий сердца на основе глубокого обучения"
-SHORT = "Auscult"
+TITLE = "Tyńda — мобильная интеллектуальная система раннего выявления патологий сердца на основе глубокого обучения"
+SHORT = "Tyńda"
 VERSION = "1.0"
 
 PARTS = [

@@ -46,7 +46,7 @@ enum ServerAddress {
         if let url, url != builtIn { UserDefaults.standard.set(url.absoluteString, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
     }
 
-    /// nil: the server at this address answers as Auscult; otherwise what went wrong, in words.
+    /// nil: the server at this address answers as Tyńda; otherwise what went wrong, in words.
     static func check(_ url: URL) async -> String? {
         let api = API(transport: URLSessionTransport(base: { url }), tokens: MemoryTokenStore())
         do {
@@ -55,7 +55,7 @@ enum ServerAddress {
         } catch let e as APIError where e == .offline {
             return "По этому адресу никто не отвечает. Проверьте адрес и что телефон в той же сети Wi-Fi."
         } catch {
-            return "Адрес отвечает, но это не сервер Auscult."
+            return "Адрес отвечает, но это не сервер Tyńda."
         }
     }
 }

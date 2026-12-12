@@ -34,7 +34,7 @@ export default function Login({ onIn }: { onIn: (email: string) => void }) {
         <div className="login-brand">
           <Logo size={44} />
           <div>
-            <h1>Auscult</h1>
+            <h1>Tyńda</h1>
             <p>Панель управления сервисом</p>
           </div>
         </div>

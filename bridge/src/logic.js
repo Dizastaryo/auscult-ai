@@ -1,7 +1,7 @@
 // Pure helpers of the bridge, kept apart so they can be tested without WhatsApp.
 import { isLidUser, isPnUser, jidDecode } from 'baileys'
 
-// A login message is "Код входа в Auscult: 123456". Six digits standing alone; nothing else leaves the bridge.
+// A login message is "Код входа в Tyńda: 123456". Six digits standing alone; nothing else leaves the bridge.
 export function findCode(text) {
   if (typeof text !== 'string' || text.length > 200) return null
   const m = text.match(/(?<!\d)(\d{6})(?!\d)/)

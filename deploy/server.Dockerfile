@@ -1,4 +1,4 @@
-# Auscult server with the built admin panel. Build from the repository root:
+# Tyńda server with the built admin panel. Build from the repository root:
 #   docker build -f deploy/server.Dockerfile -t auscult-server .
 FROM node:22-alpine AS admin
 WORKDIR /admin

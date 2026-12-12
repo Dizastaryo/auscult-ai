@@ -1,12 +1,14 @@
 {
- "result_id": "c700dd66086d437d9b588bac3baac692",
+ "result_id": "4511ca7718394a438b5ccb11a729ee7d",
  "person": "Айгерим",
- "person_id": "0deb0fe983a1420fa6439814329e5f55",
- "created_at": "2026-12-07T06:40:31.746757+00:00",
- "verdict": "unclear",
+ "person_id": "34f83519d7744d8994263e2d4a6feb10",
+ "created_at": "2026-12-12T11:26:23.790734+00:00",
+ "verdict": "urgent",
  "model": "взрослая",
  "reliability": "limited",
- "urgent_symptoms": [],
+ "urgent_symptoms": [
+  "chest_pain"
+ ],
  "recordings": [
   {
    "site": "AV",
@@ -45,10 +47,12 @@
  },
  "branch": "adult",
  "age_years": 34.4,
- "symptoms": [],
+ "symptoms": [
+  "chest_pain"
+ ],
  "analysis": {
-  "id": "40f287af9bf941cebf36f8614e6c45c4",
-  "created_at": "2026-12-07T06:40:31.618042Z",
+  "id": "5f101b04466c4cd1a54f18fe9c9eff0a",
+  "created_at": "2026-12-12T11:26:23.711364Z",
   "api_version": "1.0",
   "models": {
    "children": "children/demox2",
@@ -58,9 +62,13 @@
   "branch": "adult",
   "age_years": 34.4,
   "reliability": "limited",
-  "urgent": false,
-  "urgent_reasons": [],
-  "symptoms": [],
+  "urgent": true,
+  "urgent_reasons": [
+   "chest_pain"
+  ],
+  "symptoms": [
+   "chest_pain"
+  ],
   "recordings": [
    {
     "site": "AV",
@@ -119,7 +127,7 @@
     "ef_estimate": 0.58
    }
   },
-  "seconds": 2.12
+  "seconds": 0.79
  },
  "envelopes": [
   [
@@ -1732,7 +1740,7 @@
   ]
  ],
  "audio": false,
- "chat_id": "f339ca744ca94ab7a44e98cb7d8077df",
+ "chat_id": "70f193c8fb4e49efbfae9a84dedbc212",
  "anamnesis": {
   "symptoms": [
    "chest_pain"

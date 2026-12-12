@@ -1,7 +1,7 @@
-// WhatsApp bridge of Auscult.
+// WhatsApp bridge of Tyńda.
 //
 // Links one service number as a "linked device" (QR code shown in the admin panel). People log in to the app by sending
-// "Код входа в Auscult: 123456" to this number. The bridge reads only such messages, passes (sender's number, code) to the server
+// "Код входа в Tyńda: 123456" to this number. The bridge reads only such messages, passes (sender's number, code) to the server
 // and, if the server says so, answers in the same chat. It never forwards any other message and stores no texts.
 //
 // Internal HTTP (only for the server, header x-bridge-secret):
@@ -52,7 +52,7 @@ async function connect() {
     auth,
     version,
     logger,
-    browser: Browsers.ubuntu('Auscult'),
+    browser: Browsers.ubuntu('Tyńda'),
     markOnlineOnConnect: false, // the phone keeps getting its notifications
     syncFullHistory: false, // only the recent sync WhatsApp requires: it carries the LID -> number mappings; nothing of it is kept
   })

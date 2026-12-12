@@ -38,7 +38,7 @@ public actor MockServer: Transport {
             return ok(LoginOptions(whatsapp: true, demo: true))
         case ("POST", "auth", 3) where p[2] == "whatsapp":
             polls = 0
-            let text = "Код входа в Auscult: 482913"
+            let text = "Код входа в Tyńda: 482913"
             return ok(LoginStarted(id: "login1", secret: "s", code: "482913", number: "77000000001", text: text,
                                    link: "https://wa.me/77000000001?text=Код%20входа", expiresIn: 120))
         case ("GET", "auth", 4):
@@ -199,7 +199,7 @@ public actor MockServer: Transport {
         return c
     }
 
-    public static let greeting = "Здравствуйте! Я **Auscult**, ИИ-помощник по здоровью сердца. Расспрошу о самочувствии, наши модели прослушают запись стетоскопа, а я сведу всё вместе и подскажу, к какому врачу и с какими обследованиями идти. Это не диагноз, а первый шаг.\n\nКого будем проверять?"
+    public static let greeting = "Здравствуйте! Я **Tyńda**, ИИ-помощник по здоровью сердца. Расспрошу о самочувствии, наши модели прослушают запись стетоскопа, а я сведу всё вместе и подскажу, к какому врачу и с какими обследованиями идти. Это не диагноз, а первый шаг.\n\nКого будем проверять?"
 
     private func setPerson(_ person: Person, _ chatId: String) {
         chats[chatId]?.person = person.name

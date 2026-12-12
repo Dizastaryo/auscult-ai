@@ -357,7 +357,7 @@ enum ReportPDF {
                     y += 3
                 }
             }
-            _ = text("Auscult", title, brand)
+            _ = text("Tyńda", title, brand)
             _ = text("Автоматический анализ звуков сердца", small, grey, x: margin + width / 2, w: width / 2)
             y += 28
             brand.setFill(); UIRectFill(CGRect(x: margin, y: y, width: width, height: 1.5)); y += 14

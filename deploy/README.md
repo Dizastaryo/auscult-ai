@@ -1,4 +1,4 @@
-# Auscult: запуск сервера
+# Tyńda: запуск сервера
 
 Состав:
 
@@ -62,7 +62,7 @@ docker compose up -d --build
 1. Сервер на ноутбуке слушает всю сеть: `uvicorn heartapi.app:app --host 0.0.0.0 --port 8000` (из корня репозитория,
    `PYTHONPATH=server;ml`). Адрес ноутбука покажет `ipconfig` (IPv4, например `192.168.1.4`).
 2. Windows пропускает входящие подключения только с разрешения. В PowerShell **от администратора**:
-   `New-NetFirewallRule -DisplayName "Auscult 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Any`.
+   `New-NetFirewallRule -DisplayName "Tynda 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Any`.
 3. Сборка для iPhone: в GitHub Actions → ci → Run workflow, в поле `server_url` указать адрес ноутбука (`192.168.1.4`).
    Адрес можно сменить и в самом приложении: «Профиль → Сервер» или долгое нажатие на логотип на экране входа.
    Приложение проверяет адрес до сохранения.

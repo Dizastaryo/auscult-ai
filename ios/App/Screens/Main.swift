@@ -145,7 +145,7 @@ private struct TopBar: View {
             IconButton(symbol: "line.3.horizontal", label: "Меню", action: menu)
             Spacer()
             VStack(spacing: 0) {
-                Text("Auscult").font(Typo.serifItalic(20)).foregroundStyle(Palette.ink)
+                Text("Tyńda").font(Typo.serifItalic(20)).foregroundStyle(Palette.ink)
                 Text("ИИ-проверка сердца").font(Typo.sans(11, relativeTo: .caption2)).tracking(0.3).foregroundStyle(Palette.ink3)
             }
             Spacer()

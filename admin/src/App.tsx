@@ -36,7 +36,7 @@ function Shell({ email, onExit }: { email: string; onExit: () => void }) {
         <div className="brand">
           <Logo size={30} />
           <div>
-            <b>Auscult</b>
+            <b>Tyńda</b>
             <small>панель управления</small>
           </div>
         </div>

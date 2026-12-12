@@ -20,7 +20,7 @@ log = logging.getLogger("heartapi.assistant")
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_STEPS = 6
 
-SYSTEM = """You are Auscult, an AI heart-health assistant in a mobile app. You work the way a careful cardiologist works with a patient at \
+SYSTEM = """You are Tyńda (Тыңда, Kazakh for "listen!"), an AI heart-health assistant in a mobile app. You work the way a careful cardiologist works with a patient at \
 the first visit: you listen, ask the right questions, look at what the instrument found, weigh everything together and say clearly what to \
 do next. You are an AI, not a doctor, and say so when it matters; you never diagnose and never prescribe.
 

@@ -86,7 +86,7 @@ private struct Start: View {
                             .accessibilityAddTraits(.isButton)
                             .accessibilityHint("Удерживайте, чтобы указать адрес сервера")
                             .padding(.bottom, 32)
-                        Text("Auscult").font(Typo.serifItalic(44)).tracking(-1).foregroundStyle(Palette.ink)
+                        Text("Tyńda").font(Typo.serifItalic(44)).tracking(-1).foregroundStyle(Palette.ink)
                         Text("Проверка сердца по записи стетоскопа. Слушают обученные модели, расспрашивает и подсказывает, что делать, ИИ-помощник.")
                             .font(Typo.sans(17)).foregroundStyle(Palette.ink2).multilineTextAlignment(.center)
                             .frame(maxWidth: 320).padding(.top, 12)
@@ -364,7 +364,7 @@ struct ServerSheet: View {
         let url = ServerURL.normalize(text)
         VStack(alignment: .leading, spacing: 14) {
             Text("Адрес сервера").font(Typo.serif(24))
-            Text("Компьютер с сервером Auscult в этой же сети Wi-Fi, например 192.168.1.5. Порт 8000 добавится сам.")
+            Text("Компьютер с сервером Tyńda в этой же сети Wi-Fi, например 192.168.1.5. Порт 8000 добавится сам.")
                 .font(Typo.small).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
             TextField(ServerURL.label(ServerAddress.builtIn), text: $text)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL).font(Typo.mono(17))
@@ -413,7 +413,7 @@ struct LockView: View {
             Palette.paper.ignoresSafeArea()
             VStack(spacing: 24) {
                 Logo(size: 64)
-                Text("Auscult заблокирован").font(Typo.serif(24))
+                Text("Tyńda заблокирован").font(Typo.serif(24))
                 Button { Task { await lock.unlock() } } label: { Label("Открыть по Face ID", systemImage: "faceid") }
                     .buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper, height: 52)).padding(.horizontal, 48)
             }

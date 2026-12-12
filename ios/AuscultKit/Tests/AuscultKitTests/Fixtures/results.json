@@ -1,13 +1,15 @@
 [
  {
-  "result_id": "c700dd66086d437d9b588bac3baac692",
+  "result_id": "4511ca7718394a438b5ccb11a729ee7d",
   "person": "Айгерим",
-  "person_id": "0deb0fe983a1420fa6439814329e5f55",
-  "created_at": "2026-12-07T06:40:31.746757+00:00",
-  "verdict": "unclear",
+  "person_id": "34f83519d7744d8994263e2d4a6feb10",
+  "created_at": "2026-12-12T11:26:23.790734+00:00",
+  "verdict": "urgent",
   "model": "взрослая",
   "reliability": "limited",
-  "urgent_symptoms": [],
+  "urgent_symptoms": [
+   "chest_pain"
+  ],
   "recordings": [
    {
     "site": "AV",
@@ -46,13 +48,15 @@
   },
   "branch": "adult",
   "age_years": 34.4,
-  "symptoms": []
+  "symptoms": [
+   "chest_pain"
+  ]
  },
  {
-  "result_id": "2b86f0b4907e425a935b6e0492148e87",
+  "result_id": "41b827fe28ab4c2582666276d2a6eb40",
   "person": "Алия",
-  "person_id": "95ca432bbf674ee8a97f61ca36237bb0",
-  "created_at": "2026-12-07T06:40:29.058271+00:00",
+  "person_id": "0eb89506a2374adca39920c347dbdc1a",
+  "created_at": "2026-12-12T11:26:22.706710+00:00",
   "verdict": "signs",
   "model": "детская",
   "reliability": "normal",

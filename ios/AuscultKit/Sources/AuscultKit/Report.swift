@@ -91,8 +91,8 @@ public struct Report: Equatable, Sendable {
         let models = a.models.sorted { $0.key < $1.key }.map(\.value).joined(separator: ", ")
         let day = date.split(separator: ",").first.map(String.init) ?? date
         return Report(patient: patient, recordings: recordings, tone: Texts.tone(c.verdict), headline: headline, finding: finding,
-                      plan: plan, planNote: d.plan.map(\.summary).flatMap { $0.isEmpty ? nil : $0 }, method: method, limits: limits, footer: "ID проверки \(c.resultId.prefix(8)) · модели \(models) · Auscult",
-                      fileName: "Auscult \(c.person) \(day).pdf")
+                      plan: plan, planNote: d.plan.map(\.summary).flatMap { $0.isEmpty ? nil : $0 }, method: method, limits: limits, footer: "ID проверки \(c.resultId.prefix(8)) · модели \(models) · Tyńda",
+                      fileName: "Tyńda \(c.person) \(day).pdf")
     }
 
     static func comma(_ x: Double) -> String { String(format: "%.2f", x).replacingOccurrences(of: ".", with: ",") }

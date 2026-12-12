@@ -55,26 +55,39 @@ enum Typo {
     static let kicker = sans(12, .medium, relativeTo: .caption)
 }
 
-/// The heart with a pulse line: the app's mark.
+/// The app's mark (Tyńda): a shield, for protection and trust, with a stethoscope inside. Drawn from the approved SVG
+/// (макет/logo/index.html, "Белый щит на синем"): inside the app, on light paper, the shield is blue and the stethoscope white.
 struct Logo: View {
     var size: CGFloat = 40
 
     var body: some View {
         Canvas { ctx, s in
-            let k = s.width / 48
-            var heart = Path()
-            heart.move(to: CGPoint(x: 24 * k, y: 42 * k))
-            heart.addCurve(to: CGPoint(x: 4.5 * k, y: 16.8 * k), control1: CGPoint(x: 10 * k, y: 32 * k), control2: CGPoint(x: 4.5 * k, y: 24.5 * k))
-            heart.addCurve(to: CGPoint(x: 24 * k, y: 12.6 * k), control1: CGPoint(x: 4.5 * k, y: 8 * k), control2: CGPoint(x: 18 * k, y: 4 * k))
-            heart.addCurve(to: CGPoint(x: 43.5 * k, y: 16.8 * k), control1: CGPoint(x: 30 * k, y: 4 * k), control2: CGPoint(x: 43.5 * k, y: 8 * k))
-            heart.addCurve(to: CGPoint(x: 24 * k, y: 42 * k), control1: CGPoint(x: 43.5 * k, y: 24.5 * k), control2: CGPoint(x: 38 * k, y: 32 * k))
-            ctx.fill(heart, with: .linearGradient(Gradient(colors: [Color(hex: 0xC02E58), Color(hex: 0x7A1535)]),
-                                                  startPoint: .zero, endPoint: CGPoint(x: s.width, y: s.height)))
-            var pulse = Path()
-            let pts: [(CGFloat, CGFloat)] = [(9.5, 22.5), (17, 22.5), (20, 16), (24.2, 28), (27.4, 20.5), (29.5, 22.5), (38.5, 22.5)]
-            pulse.move(to: CGPoint(x: pts[0].0 * k, y: pts[0].1 * k))
-            for p in pts.dropFirst() { pulse.addLine(to: CGPoint(x: p.0 * k, y: p.1 * k)) }
-            ctx.stroke(pulse, with: .color(Color(hex: 0xFFF6EE)), style: StrokeStyle(lineWidth: 2.4 * k, lineCap: .round, lineJoin: .round))
+            let k = s.width / 100
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
+            var shield = Path()
+            shield.move(to: p(50, 8))
+            shield.addLine(to: p(84, 21))
+            shield.addLine(to: p(84, 47))
+            shield.addCurve(to: p(50, 93), control1: p(84, 70), control2: p(70, 84))
+            shield.addCurve(to: p(16, 47), control1: p(30, 84), control2: p(16, 70))
+            shield.addLine(to: p(16, 21))
+            shield.closeSubpath()
+            ctx.fill(shield, with: .linearGradient(Gradient(colors: [Color(hex: 0x2F80ED), Color(hex: 0x1D4E89)]),
+                                                   startPoint: p(50, 8), endPoint: p(50, 93)))
+            let white = GraphicsContext.Shading.color(.white)
+            let line = StrokeStyle(lineWidth: 4.6 * k, lineCap: .round, lineJoin: .round)
+            for x in [37.0, 63.0] {
+                ctx.fill(Path(ellipseIn: CGRect(x: (x - 3.6) * k, y: (27 - 3.6) * k, width: 7.2 * k, height: 7.2 * k)), with: white)
+            }
+            var tubes = Path()
+            tubes.move(to: p(37, 30))
+            tubes.addCurve(to: p(50, 52), control1: p(35, 44), control2: p(41, 50))
+            tubes.addCurve(to: p(63, 30), control1: p(59, 50), control2: p(65, 44))
+            tubes.move(to: p(50, 52))
+            tubes.addLine(to: p(50, 61))
+            tubes.addCurve(to: p(57.5, 70), control1: p(50, 67), control2: p(53, 70))
+            ctx.stroke(tubes, with: white, style: line)
+            ctx.stroke(Path(ellipseIn: CGRect(x: (64 - 6.8) * k, y: (70 - 6.8) * k, width: 13.6 * k, height: 13.6 * k)), with: white, style: line)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

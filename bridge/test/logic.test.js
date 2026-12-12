@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { backoff, findCode, messageText, phoneFromJid, senderPhone } from '../src/logic.js'
 
 test('finds the six-digit code and nothing else', () => {
-  assert.equal(findCode('Код входа в Auscult: 482913'), '482913')
+  assert.equal(findCode('Код входа в Tyńda: 482913'), '482913')
   assert.equal(findCode('482913'), '482913')
   assert.equal(findCode('позвоните 87011234567'), null) // part of a longer number
   assert.equal(findCode('код 12345'), null)
