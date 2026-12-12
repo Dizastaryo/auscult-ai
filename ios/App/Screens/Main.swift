@@ -23,6 +23,7 @@ final class Router {
 
 struct MainView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
     @State private var router = Router()
     @Namespace private var zoom
 
@@ -46,6 +47,9 @@ struct MainView: View {
         .sheet(isPresented: $router.howTo) { HowToSheet().presentationDetents([.large]).presentationDragIndicator(.visible) }
         .environment(router)
         .task { await demoRoute() }
+        .onChange(of: phase) { _, now in
+            if now == .active { Task { await app.chat.reload(); await app.history.refresh() } }
+        }
     }
 
     /// Screenshots in CI open a given screen right away (after the launch has opened its new chat).
@@ -206,7 +210,10 @@ private struct Footer: View {
             if !chat.outbox.isEmpty { Outbox() }
             HStack(spacing: 4) {
                 // always here: recordings can be sent straight into the chat, the assistant asks whose they are and which point
-                IconButton(symbol: "paperclip", label: "Прикрепить записи", action: { typing.wrappedValue = false; router.pick(.chat) })
+                IconButton(symbol: "paperclip", label: "Прикрепить записи", action: {
+                    typing.wrappedValue = false
+                    router.pick(chat.activeRequest != nil ? .any : .chat)       // an open card is the obvious place for the files
+                })
                 TextField(!chat.outbox.isEmpty ? "Чьи записи, из какой точки…" : chat.activeRequest != nil ? "Вопрос о записи" : "Сообщение",
                           text: $chat.draft, axis: .vertical)
                     .font(Typo.sans(16)).lineLimit(1...5).focused(typing)
@@ -229,6 +236,12 @@ private struct Footer: View {
 
     private func suggestion(_ s: String) async {
         if s == "Насколько это точно?" { router.path.append(.about); return }
+        if s == "Проверить ещё кого-то" {
+            // one chat is one check of one person: another person starts a chat of their own
+            await app.chat.startNew()
+            await app.chat.send("Хочу проверить другого человека")
+            return
+        }
         await app.chat.send(s)
     }
 }

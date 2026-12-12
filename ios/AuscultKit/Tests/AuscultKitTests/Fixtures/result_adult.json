@@ -1,8 +1,8 @@
 {
- "result_id": "4511ca7718394a438b5ccb11a729ee7d",
+ "result_id": "ebd39a3c8c6c46129df90df07ad56298",
  "person": "Айгерим",
- "person_id": "34f83519d7744d8994263e2d4a6feb10",
- "created_at": "2026-12-12T11:26:23.790734+00:00",
+ "person_id": "7f26224946744d2cba57f08639069518",
+ "created_at": "2026-12-12T12:38:59.604086+00:00",
  "verdict": "urgent",
  "model": "взрослая",
  "reliability": "limited",
@@ -51,8 +51,8 @@
   "chest_pain"
  ],
  "analysis": {
-  "id": "5f101b04466c4cd1a54f18fe9c9eff0a",
-  "created_at": "2026-12-12T11:26:23.711364Z",
+  "id": "95e56e7fffe64ec68c475663e038e143",
+  "created_at": "2026-12-12T12:38:59.521487Z",
   "api_version": "1.0",
   "models": {
    "children": "children/demox2",
@@ -127,7 +127,7 @@
     "ef_estimate": 0.58
    }
   },
-  "seconds": 0.79
+  "seconds": 0.77
  },
  "envelopes": [
   [
@@ -1740,7 +1740,7 @@
   ]
  ],
  "audio": false,
- "chat_id": "70f193c8fb4e49efbfae9a84dedbc212",
+ "chat_id": "8e2d15b08ffe427bbad9dd5c68c172bf",
  "anamnesis": {
   "symptoms": [
    "chest_pain"

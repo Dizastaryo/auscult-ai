@@ -73,8 +73,9 @@ public actor MockServer: Transport {
             people.removeAll { $0.id == p[2] }
             return empty()
         case ("GET", "chats", 2):
-            return ok(chats.values.sorted { $0.updatedAt > $1.updatedAt }.map(Self.summary))
+            return ok(chats.values.filter { $0.messages.contains(where: \.isMine) }.sorted { $0.updatedAt > $1.updatedAt }.map(Self.summary))
         case ("POST", "chats", 2):
+            if let empty = chats.values.first(where: { !$0.messages.contains(where: \.isMine) }) { return ok(empty, status: 201) }
             let c = newChat(at: now)
             return ok(c, status: 201)
         case ("GET", "chats", 3):
@@ -323,7 +324,8 @@ public actor MockServer: Transport {
         let alia = people[1], me = people[0], mama = people[2]
         chat("h1", "Алия, сердце", alia, .signs, at(0, 14, 32), result: Self.result(id: "res-alia", person: alia, sites: [.PV, .MV], signs: true, at: at(0, 14, 32), chatId: "h1"))
         chat("h2", "Я, ритм и пульс", me, .noSigns, at(0, 14, 40), result: Self.result(id: "res-me", person: me, sites: Site.allCases, signs: false, at: at(0, 14, 40), chatId: "h2"))
-        chat("h3", "Алия, первая попытка", alia, .unclear, at(1, 21, 5), result: nil)
+        chat("h3", "Алия, первая попытка", alia, .unclear, at(1, 21, 5), result: nil,
+             extra: [msg("h3", "user", .text, "Запись получилась тихой, что делать?")])
         chat("h4", "Мама, ритм", mama, .noSigns, at(16, 18, 0), result: Self.result(id: "res-mama", person: mama, sites: [.MV], signs: false, at: at(16, 18, 0), chatId: "h4"))
         chat("h5", "Я, боль в груди", me, .urgent, at(32, 9, 12), result: nil,
              extra: [msg("h5", "user", .text, "Давит в груди уже минут 30, отдаёт в руку. Проверь сердце"),

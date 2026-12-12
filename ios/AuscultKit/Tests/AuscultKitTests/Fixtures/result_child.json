@@ -1,8 +1,8 @@
 {
- "result_id": "41b827fe28ab4c2582666276d2a6eb40",
+ "result_id": "6dfac2de1c22428daf77814a60ba0a60",
  "person": "Алия",
- "person_id": "0eb89506a2374adca39920c347dbdc1a",
- "created_at": "2026-12-12T11:26:22.706710+00:00",
+ "person_id": "6d3e61a2ad884d9e9eaf6b09f5b8fabb",
+ "created_at": "2026-12-12T12:38:58.505845+00:00",
  "verdict": "signs",
  "model": "детская",
  "reliability": "normal",
@@ -37,8 +37,8 @@
   "fatigue"
  ],
  "analysis": {
-  "id": "b184b86ee1d846d6a39b25571912efed",
-  "created_at": "2026-12-12T11:26:22.672799Z",
+  "id": "5ce1bef9b7b345ab82067de39d3e4a74",
+  "created_at": "2026-12-12T12:38:58.457425Z",
   "api_version": "1.0",
   "models": {
    "children": "children/demox2",
@@ -289,7 +289,7 @@
    }
   },
   "adult": null,
-  "seconds": 0.44
+  "seconds": 0.47
  },
  "envelopes": [
   [
@@ -1098,7 +1098,7 @@
   ]
  ],
  "audio": false,
- "chat_id": "1de5df6516514ba7b70c3e2ab6340b67",
+ "chat_id": "73bd4b8c5edd4ce7986d42b0022b4bad",
  "anamnesis": {
   "symptoms": [
    "fatigue"
@@ -1110,8 +1110,8 @@
  },
  "plan": {
   "person": "Алия",
-  "person_id": "0eb89506a2374adca39920c347dbdc1a",
-  "result_id": "41b827fe28ab4c2582666276d2a6eb40",
+  "person_id": "6d3e61a2ad884d9e9eaf6b09f5b8fabb",
+  "result_id": "6dfac2de1c22428daf77814a60ba0a60",
   "urgency": "weeks",
   "specialist": "pediatric_cardiologist",
   "tests": [

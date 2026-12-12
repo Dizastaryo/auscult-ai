@@ -81,6 +81,17 @@ public final class ChatModel {
         }
     }
 
+    /// Back in the app: what the server finished meanwhile (a verdict computed while the phone slept, an answer whose connection
+    /// broke) appears without reopening the chat. Never while something is being sent: nothing typed or attached is touched.
+    public func reload() async {
+        guard let id = chatId, busy == nil, let c = try? await api.chat(id), chatId == id, busy == nil else { return }
+        if c.messages.count != messages.count || c.pending != pending {
+            messages = c.messages
+            pending = c.pending
+            if notice?.offline == true { notice = nil }
+        }
+    }
+
     private func apply(_ c: ChatDetail) {
         chatId = c.id
         messages = c.messages
@@ -121,15 +132,17 @@ public final class ChatModel {
         guard let id = chatId, busy == nil, !outbox.isEmpty else { return }
         let files = outbox
         busy = .sending
-        defer { busy = nil }
+        defer { if chatId == id { busy = nil } }
         do {
             let new = try await api.sendFiles(files, text: text, in: id)
+            guard chatId == id else { return }      // the person moved to another chat: the answer stays in its own
             messages.append(contentsOf: new)
             outbox = []
             draft = ""
             await refreshPending()
             onChanged()
         } catch {
+            guard chatId == id else { return }
             fail(error)                               // the files and the text stay where they were
         }
     }
@@ -140,13 +153,15 @@ public final class ChatModel {
         messages.append(mine)
         picked = []
         busy = .sending
-        defer { busy = nil }
+        defer { if chatId == id { busy = nil } }
         do {
             let new = try await api.say(text, in: id)
+            guard chatId == id else { return }
             replace(local: mine.id, with: new)
             await refreshPending()
             onChanged()
         } catch {
+            guard chatId == id else { return }
             messages.removeAll { $0.id == mine.id }
             if draft.isEmpty { draft = text }           // nothing typed is lost
             fail(error)
@@ -255,14 +270,16 @@ public final class ChatModel {
         guard let id = chatId, canUpload else { return }
         let files = Array(attachments.values)
         busy = .analyzing(files: files.count)
-        defer { busy = nil }
+        defer { if chatId == id { busy = nil } }
         do {
             let new = try await api.upload(files, in: id)
+            guard chatId == id else { return }
             messages.append(contentsOf: new)
             clearAttachments()
             await refreshPending()
             onChanged()
         } catch let e as APIError {
+            guard chatId == id else { return }
             busy = nil
             if case .server(_, let code, _) = e, ["no_request"].contains(code) { await refreshPending() }
             let recording = ["unreadable_audio", "no_usable_recording", "sample_rate_too_low", "too_long", "file_too_large"].contains(e.code)
@@ -270,6 +287,7 @@ public final class ChatModel {
             notice = Notice(text: e.message, howTo: recording, offline: e == .offline)
             return
         } catch {
+            guard chatId == id else { return }
             busy = nil
             notice = Notice(text: APIError.offline.message, offline: true)
             return
@@ -277,9 +295,12 @@ public final class ChatModel {
         // the verdict is on the screen; now the assistant writes its explanation and the plan
         busy = .explaining
         do {
-            messages.append(contentsOf: try await api.explain(in: id))
+            let words = try await api.explain(in: id)
+            guard chatId == id else { return }
+            messages.append(contentsOf: words)
             onChanged()
         } catch {
+            guard chatId == id else { return }
             if (error as? APIError)?.isUnauthorized == true { onUnauthorized(); return }
             notice = Notice(text: "Вердикт готов, а пояснение помощника не загрузилось. Спросите его в чате.", offline: (error as? APIError) == .offline)
         }
@@ -299,12 +320,15 @@ public final class ChatModel {
     public func recheck(personId: String) async {
         guard let id = chatId, busy == nil else { return }
         busy = .sending
-        defer { busy = nil }
+        defer { if chatId == id { busy = nil } }
         do {
-            messages.append(contentsOf: try await api.check(personId: personId, symptoms: [], in: id))
+            let new = try await api.check(personId: personId, symptoms: [], in: id)
+            guard chatId == id else { return }
+            messages.append(contentsOf: new)
             await refreshPending()
             onChanged()
         } catch {
+            guard chatId == id else { return }
             fail(error)
         }
     }
@@ -313,12 +337,15 @@ public final class ChatModel {
     public func check(person: Person, symptoms: [String] = []) async {
         guard let id = chatId, busy == nil else { return }
         busy = .sending
-        defer { busy = nil }
+        defer { if chatId == id { busy = nil } }
         do {
-            messages.append(contentsOf: try await api.check(personId: person.id, symptoms: symptoms, in: id))
+            let new = try await api.check(personId: person.id, symptoms: symptoms, in: id)
+            guard chatId == id else { return }
+            messages.append(contentsOf: new)
             await refreshPending()
             onChanged()
         } catch {
+            guard chatId == id else { return }
             fail(error)
         }
     }

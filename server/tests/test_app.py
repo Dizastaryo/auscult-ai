@@ -544,3 +544,43 @@ def test_tool_schemas_follow_the_api_rules():
 
     for t in TOOLS:
         walk(t["input_schema"], t["name"])
+
+
+def test_opening_the_app_does_not_fill_the_history(world):
+    """Every launch asks for a new chat; until the person says something it is the same empty chat, and the history does not show it."""
+    c, claude = world.c, world.claude
+    h = login(c)
+    first = c.post("/v1/chats", headers=h).json()
+    again = c.post("/v1/chats", headers=h).json()
+    assert again["id"] == first["id"] and len(again["messages"]) == 1          # one greeting, not two chats
+    assert c.get("/v1/chats", headers=h).json() == []
+    claude.script = [text("Кого проверяем?")]
+    c.post(f"/v1/chats/{first['id']}/messages", json={"text": "Здравствуйте"}, headers=h)
+    assert [x["id"] for x in c.get("/v1/chats", headers=h).json()] == [first["id"]]
+    fresh = c.post("/v1/chats", headers=h).json()
+    assert fresh["id"] != first["id"]                                          # once used, the next one is new
+    assert [x["id"] for x in c.get("/v1/chats", headers=h).json()] == [first["id"]]
+
+
+def test_complaints_belong_to_the_person(world):
+    """A daughter's complaints told in a chat never go into her mother's check made later in the same chat; the chat is named after
+    the one it checks, not after the first words."""
+    c, claude = world.c, world.claude
+    h = login(c)
+    y = date.today().year
+    chat = c.post("/v1/chats", headers=h).json()
+    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}, headers=h).json()
+    mama = c.post("/v1/people", json={"name": "Мама", "relation": "other", "birth_year": y - 61}, headers=h).json()
+    claude.script = [call("report_symptoms", {"symptoms": ["fatigue"], "risk_factors": ["prematurity"], "summary": "Устаёт.",
+                                              "person_id": alia["id"]}), text("Понятно.")]
+    c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Дочка быстро устаёт"}, headers=h)
+    claude.script = [call("request_recordings", {"person_id": mama["id"], "symptoms": []}), text("Прикрепите записи мамы.")]
+    r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Нет, давайте лучше маму"}, headers=h).json()["messages"]
+    assert next(m for m in r if m["kind"] == "record_request")["data"]["person"] == "Мама"
+    assert c.get(f"/v1/chats/{chat['id']}", headers=h).json()["pending"]["symptoms"] == []        # not Алия's fatigue
+    files = [("files", ("r.wav", wav(heart(seed=3)), "audio/wav"))]
+    rec = c.post(f"/v1/chats/{chat['id']}/recordings?explain=later", files=files, headers=h).json()["messages"]
+    rid = next(m for m in rec if m["kind"] == "analysis")["data"]["result_id"]
+    told = c.get(f"/v1/results/{rid}", headers=h).json()["anamnesis"]
+    assert told["symptoms"] == [] and told["risk_factors"] == []
+    assert c.get("/v1/chats", headers=h).json()[0]["title"] == "Мама: проверка"

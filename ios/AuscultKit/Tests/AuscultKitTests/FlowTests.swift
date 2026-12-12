@@ -239,3 +239,52 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(app.stage, .signedOut)
     }
 }
+
+/// Answers to one chat come back while another is open.
+@MainActor
+final class SwitchingChatsTests: XCTestCase {
+    func testAnAnswerStaysInItsOwnChat() async throws {
+        let app = AppModel(api: API(transport: MockServer(), tokens: MemoryTokenStore("mock-token")))
+        let chat = app.chat
+        await chat.open("h1")
+        let before = chat.messages.count
+        let sending = Task { await chat.send("Это опасно?") }
+        await Task.yield()
+        await chat.open("h2")                                  // the person switched while the assistant was answering
+        await sending.value
+        XCTAssertEqual(chat.chatId, "h2")
+        XCTAssertFalse(chat.messages.contains { $0.text == "Это опасно?" }, "the question of h1 is not shown in h2")
+        XCTAssertNil(chat.busy)
+        await chat.open("h1")
+        XCTAssertGreaterThan(chat.messages.count, before)     // the answer is in h1, where it belongs
+    }
+}
+
+
+@MainActor
+final class EmptyChatTests: XCTestCase {
+    func testOpeningTheAppTwiceKeepsOneEmptyChat() async {
+        let app = AppModel(api: API(transport: MockServer(), tokens: MemoryTokenStore("mock-token")))
+        await app.chat.startNew()
+        let first = app.chat.chatId
+        await app.chat.startNew()
+        XCTAssertEqual(app.chat.chatId, first)
+        await app.history.refresh()
+        XCTAssertFalse(app.history.chats.contains { $0.id == first })        // the history shows only chats with words in them
+    }
+}
+
+
+@MainActor
+final class ReloadTests: XCTestCase {
+    func testBackInTheAppShowsWhatTheServerFinished() async {
+        let server = MockServer()
+        let api = API(transport: server, tokens: MemoryTokenStore("mock-token"))
+        let chat = ChatModel(api: api)
+        await chat.open("h1")
+        let shown = chat.messages.count
+        _ = try? await api.say("Что делать дальше?", in: "h1")            // answered on the server while the phone was away
+        await chat.reload()
+        XCTAssertGreaterThan(chat.messages.count, shown)
+    }
+}

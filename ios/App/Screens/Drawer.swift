@@ -6,6 +6,7 @@ struct DrawerView: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @State private var askOut = false
+    @State private var asking: ChatSummary?
     @GestureState private var drag: CGFloat = 0
 
     var body: some View {
@@ -46,18 +47,10 @@ struct DrawerView: View {
                                 Text(group.title).font(Typo.sans(12, .medium, relativeTo: .caption)).foregroundStyle(Palette.ink3)
                                     .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 6)
                                 ForEach(group.chats) { c in
-                                    HistoryRow(chat: c, current: c.id == app.chat.chatId) {
+                                    HistoryRow(chat: c, current: c.id == app.chat.chatId, open: {
                                         Task { await app.chat.open(c.id) }
                                         close()
-                                    }
-                                    .contextMenu {
-                                        Button("Удалить", systemImage: "trash", role: .destructive) {
-                                            Task {
-                                                await history.delete(c.id)
-                                                if c.id == app.chat.chatId { await app.chat.startNew() }
-                                            }
-                                        }
-                                    }
+                                    }, delete: { asking = c })
                                 }
                             }
                         }
@@ -109,6 +102,17 @@ struct DrawerView: View {
             .animation(.spring(duration: 0.35), value: router.drawer)
         }
         .task(id: router.drawer) { if router.drawer { await app.history.refresh() } }
+        .confirmationDialog("Удалить «\(asking?.title ?? "")»?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+                            titleVisibility: .visible, presenting: asking) { c in
+            Button("Удалить", role: .destructive) {
+                Task {
+                    await app.history.delete(c.id)
+                    if c.id == app.chat.chatId { await app.chat.startNew() }
+                }
+            }
+        } message: { _ in
+            Text("Переписка и результаты этой проверки удалятся с сервера.")
+        }
         .confirmationDialog("Выйти из аккаунта?", isPresented: $askOut, titleVisibility: .visible) {
             Button("Выйти", role: .destructive) { close(); Task { await app.signOut() } }
         } message: {
@@ -122,23 +126,34 @@ struct DrawerView: View {
 private struct HistoryRow: View {
     let chat: ChatSummary
     let current: Bool
-    let action: () -> Void
+    let open: () -> Void
+    let delete: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Circle().fill(chat.verdict.map { Palette.tone(Texts.tone($0)) } ?? Palette.ink4).frame(width: 8, height: 8)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(chat.title).font(Typo.sans(15)).foregroundStyle(Palette.ink).lineLimit(1)
-                    Text(HistoryModel.subtitle(chat)).font(Typo.sans(12)).foregroundStyle(Palette.ink3).lineLimit(1)
+        HStack(spacing: 0) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    Circle().fill(chat.verdict.map { Palette.tone(Texts.tone($0)) } ?? Palette.ink4).frame(width: 8, height: 8)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(chat.title).font(Typo.sans(15)).foregroundStyle(Palette.ink).lineLimit(1)
+                        Text(HistoryModel.subtitle(chat)).font(Typo.sans(12)).foregroundStyle(Palette.ink3).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .padding(.leading, 12).padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(current ? Palette.card : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(current ? Palette.line : .clear))
-            .contentShape(Rectangle())
+            .accessibilityLabel("\(chat.title), \(Texts.historyLabel(chat.verdict))")
+            // deleting is visible, not hidden behind a long press
+            Menu {
+                Button("Удалить", systemImage: "trash", role: .destructive, action: delete)
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.ink3)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Действия с проверкой \(chat.title)")
         }
-        .accessibilityLabel("\(chat.title), \(Texts.historyLabel(chat.verdict))")
+        .background(current ? Palette.card : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(current ? Palette.line : .clear))
     }
 }

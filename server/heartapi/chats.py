@@ -163,10 +163,15 @@ def conversation(rows: list[Message]) -> list[dict]:
     return fixed
 
 
+def spoken():
+    """A chat the person has said something in (a message, files, a check by button). Only these are a part of the history."""
+    return select(Message.id).where(Message.chat_id == Chat.id, Message.role == "user").exists()
+
+
 @router.get("/chats")
 def chats(request: Request, user: User = Depends(current_user), q: str = ""):
     with db(request).session() as s:
-        stmt = select(Chat).where(Chat.user_id == user.id).order_by(Chat.updated_at.desc()).limit(200)
+        stmt = select(Chat).where(Chat.user_id == user.id, spoken()).order_by(Chat.updated_at.desc()).limit(200)
         if q:
             stmt = stmt.where(Chat.title.ilike(f"%{q}%"))
         return [chat_out(c) for c in s.scalars(stmt)]
@@ -174,12 +179,15 @@ def chats(request: Request, user: User = Depends(current_user), q: str = ""):
 
 @router.post("/chats", status_code=201)
 def new_chat(request: Request, user: User = Depends(current_user)):
+    """A new chat, or the empty one the person already has: opening the app every day must not fill the history with greetings."""
     with db(request).session() as s:
-        c = Chat(user_id=user.id)
-        s.add(c)
-        s.flush()
-        s.add(Message(chat_id=c.id, role="assistant", kind="text", text=GREETING))      # the model sees it through its instructions
-        s.flush()
+        c = s.scalars(select(Chat).where(Chat.user_id == user.id, ~spoken()).order_by(Chat.created_at.desc())).first()
+        if c is None:
+            c = Chat(user_id=user.id)
+            s.add(c)
+            s.flush()
+            s.add(Message(chat_id=c.id, role="assistant", kind="text", text=GREETING))      # the model sees it through its instructions
+            s.flush()
         return {**chat_out(c), "messages": [message_out(m) for m in c.messages]}
 
 
@@ -240,11 +248,12 @@ class ChatTools:
         # the question is shown above its buttons always: the turn ends at the buttons, so words written after them would be lost
         return {"shown": True}, ([Item("text", question.strip())] if question.strip() else []) + [choices]
 
-    def report_symptoms(self, symptoms, risk_factors, summary):
+    def report_symptoms(self, symptoms, risk_factors, summary, person_id=None):
         urgent = urgent_codes(symptoms)
         with db(self.request).session() as s:
             c = s.get(Chat, self.chat_id)
-            c.anamnesis = {"symptoms": sorted(set(symptoms)), "risk_factors": sorted(set(risk_factors)), "summary": summary.strip()[:500]}
+            c.anamnesis = {"symptoms": sorted(set(symptoms)), "risk_factors": sorted(set(risk_factors)), "summary": summary.strip()[:500],
+                           "person_id": person_id or None}
             if c.pending:                         # the open request follows what the person said since
                 c.pending = {**c.pending, "symptoms": sorted(set(c.pending["symptoms"]) | set(symptoms))}
             if not urgent:
@@ -267,7 +276,7 @@ class ChatTools:
             if p is None and last is None:
                 return {"shown": False, "reason": "unknown person: call list_people and pass person_id"}, None
             child = (last.branch == "child") if last is not None else model_for(person_age(p))["branch"] == "child"
-            a = c.anamnesis or {}
+            a = told_about(c, last.person_id if last is not None else p.id)
             symptoms = sorted(set(a.get("symptoms", [])) | set((last.anamnesis or {}).get("symptoms", []) if last else []))
             risks = sorted(set(a.get("risk_factors", [])) | set((last.anamnesis or {}).get("risk_factors", []) if last else []))
             found = brief(Analysis(**last.analysis)) if last is not None else None
@@ -296,7 +305,7 @@ class ChatTools:
                 first, c.urgent_shown = not c.urgent_shown, True
                 return ({"shown": False, "urgent": True, "reasons": urgent, "note": "emergency card shown; do not offer the check now"},
                         Item("urgent", data={"reasons": urgent}) if first else None)
-            card = open_request(s, self.chat_id, p, sorted(set(symptoms) | set((s.get(Chat, self.chat_id).anamnesis or {}).get("symptoms", []))))
+            card = open_request(s, self.chat_id, p, sorted(set(symptoms) | set(told_about(s.get(Chat, self.chat_id), p.id).get("symptoms", []))))
         return {"shown": True, "model": m["model"], "reliability": m.get("reliability")}, Item("record_request", data=card)
 
     async def analyze_files(self, person_id, files, symptoms):
@@ -343,13 +352,25 @@ class ChatTools:
                                 for r in s.scalars(stmt)]}, None
 
 
+def told_about(c: Chat, person_id: str) -> dict:
+    """What the person told in this chat, if it was about this family member: complaints said about a daughter never go into her
+    mother's check made later in the same chat."""
+    a = c.anamnesis or {}
+    return a if a.get("person_id") in (None, person_id) else {}
+
+
+def name_after(c: Chat, p: Person) -> None:
+    """A chat is named after the one it checks, not after the first words typed in it."""
+    if c.person_id != p.id or not c.title or c.title.startswith("Проверка по записям"):
+        c.title = f"{p.name}: проверка"
+
+
 def open_request(s, chat_id: str, p: Person, symptoms: list[str]) -> dict:
     months = person_age(p)
     c = s.get(Chat, chat_id)
+    name_after(c, p)
     c.person_id = p.id
     c.pending = {"person_id": p.id, "symptoms": sorted(set(symptoms))}
-    if not c.title:
-        c.title = f"{p.name}: проверка"
     return {"person_id": p.id, "person": p.name, "age": age_words(months), **model_for(months), "sites": [x.value for x in Site],
             "max_files": MAX_FILES, "seconds": {"min": 5, "best": 20, "max": 120}}
 
@@ -514,7 +535,7 @@ async def analyse_and_store(request: Request, user: User, chat_id: str, person_i
         c = own_chat(s, user, chat_id)
         p = own_person(s, user, person_id)
         months, name = person_age(p), p.name
-        told = c.anamnesis or {}
+        told = told_about(c, person_id)
         said = sorted(set(symptoms) | set(told.get("symptoms", [])))
         anamnesis = {"symptoms": said, "risk_factors": told.get("risk_factors", []), "summary": told.get("summary", "")}
     if len(data) > MAX_FILES:
@@ -535,11 +556,10 @@ async def analyse_and_store(request: Request, user: User, chat_id: str, person_i
             for i, d in enumerate(outcome.decoded):
                 sf.write(folder / f"{i}.wav", d.signal, SAMPLE_RATE, subtype="PCM_16")
         c = own_chat(s, user, chat_id)
+        name_after(c, s.get(Person, person_id))
         c.person_id = person_id
         c.pending, c.verdict, c.updated_at = None, verdict, now()
         c.anamnesis = None                 # it went with the result; the next check in this chat starts its own
-        if not c.title or c.title.startswith("Проверка по записям"):
-            c.title = f"{name}: проверка"
         urgent = [x.value for x in a.urgent_reasons]
         urgent_new = a.urgent and not c.urgent_shown
         if urgent_new:
