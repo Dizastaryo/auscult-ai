@@ -77,7 +77,8 @@ struct ChatScreen: View {
     var body: some View {
         let chat = app.chat
         VStack(spacing: 0) {
-            TopBar(menu: { typing = false; withAnimation(.spring(duration: 0.35)) { router.drawer = true } },
+            TopBar(subtitle: chat.subject.map { "\($0.name) · \($0.model) модель" } ?? "ИИ-проверка сердца",
+                   menu: { typing = false; withAnimation(.spring(duration: 0.35)) { router.drawer = true } },
                    new: { Task { await chat.startNew() } })
             ScrollViewReader { proxy in
                 ScrollView {
@@ -103,6 +104,8 @@ struct ChatScreen: View {
             Footer(typing: $typing)
         }
         .background(Palette.paper.ignoresSafeArea())
+        .sensoryFeedback(.impact(weight: .light), trigger: chat.messages.filter(\.isMine).count)
+        .sensoryFeedback(.success, trigger: chat.messages.last(where: { $0.kind == .analysis })?.id)
         // Any file can be picked: a recording that iOS does not label as audio (a download, a stethoscope app's export) must not
         // be greyed out. Whether it is WAV or FLAC is checked after picking, with a message the person understands.
         .fileImporter(isPresented: Binding(get: { router.importing != nil }, set: { if !$0 { router.importing = nil } }),
@@ -138,6 +141,7 @@ struct ChatScreen: View {
 }
 
 private struct TopBar: View {
+    var subtitle: String = "ИИ-проверка сердца"
     let menu: () -> Void
     let new: () -> Void
     var body: some View {
@@ -146,7 +150,8 @@ private struct TopBar: View {
             Spacer()
             VStack(spacing: 0) {
                 Text("Tyńda").font(Typo.serifItalic(20)).foregroundStyle(Palette.ink)
-                Text("ИИ-проверка сердца").font(Typo.sans(11, relativeTo: .caption2)).tracking(0.3).foregroundStyle(Palette.ink3)
+                Text(subtitle).font(Typo.sans(11, relativeTo: .caption2)).tracking(0.3).foregroundStyle(Palette.ink3).lineLimit(1)
+                    .contentTransition(.opacity).animation(.easeInOut, value: subtitle)
             }
             Spacer()
             IconButton(symbol: "square.and.pencil", label: "Новая проверка", action: new)
@@ -243,7 +248,7 @@ private struct Outbox: View {
                             Text(Texts.seconds(f.info?.seconds ?? 0)).font(Typo.mono(11)).foregroundStyle(Palette.ink3)
                         }
                         Button { app.chat.removeFromOutbox(f.id) } label: {
-                            Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Palette.ink3).frame(width: 32, height: 36)
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Palette.ink3).frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("Убрать \(f.name)")
                     }
@@ -404,17 +409,22 @@ struct ChoicesView: View {
     let choices: Choices
 
     var body: some View {
-        FlowLayout(spacing: 8) {
-            ForEach(choices.options, id: \.self) { o in
-                let on = app.chat.picked.contains(o)
-                Button { Task { await app.chat.tap(o) } } label: {
-                    HStack(spacing: 6) {
-                        if o == "Добавить" { Image(systemName: "plus").font(.system(size: 13, weight: .semibold)) }
-                        Text(o)
+        VStack(alignment: .leading, spacing: 8) {
+            if choices.multiple {
+                Text("Можно выбрать несколько, затем «Готово»").font(Typo.sans(12)).foregroundStyle(Palette.ink3)
+            }
+            FlowLayout(spacing: 8) {
+                ForEach(choices.options, id: \.self) { o in
+                    let on = app.chat.picked.contains(o)
+                    Button { Task { await app.chat.tap(o) } } label: {
+                        HStack(spacing: 6) {
+                            if o == "Добавить" { Image(systemName: "plus").font(.system(size: 13, weight: .semibold)) }
+                            Text(o)
+                        }
                     }
+                    .buttonStyle(ChipStyle(on: on, dashed: o == "Добавить"))
+                    .sensoryFeedback(.selection, trigger: on)
                 }
-                .buttonStyle(ChipStyle(on: on, dashed: o == "Добавить"))
-                .sensoryFeedback(.selection, trigger: on)
             }
         }
         .padding(.top, -4)

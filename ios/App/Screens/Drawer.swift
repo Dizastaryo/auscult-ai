@@ -65,6 +65,17 @@ struct DrawerView: View {
                     .scrollIndicators(.hidden)
                     .padding(.top, 4)
 
+                    Button { close(); router.howTo = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "stethoscope").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.brand)
+                                .frame(width: 32, height: 32).background(Palette.brandSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Text("Как записать сердце").font(Typo.sans(15, .medium)).foregroundStyle(Palette.ink)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
+                    }
+                    .padding(.top, 4)
+
                     HStack(spacing: 8) {
                         Button { router.path.append(.about); close() } label: { Label("О системе", systemImage: "info.circle") }
                             .buttonStyle(GhostButton())

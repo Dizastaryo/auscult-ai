@@ -285,6 +285,30 @@ public final class ChatModel {
         }
     }
 
+    /// Whom this chat is about, for the header: the person of the latest recording request or result.
+    public var subject: (name: String, model: String)? {
+        for m in messages.reversed() {
+            if let r = m.recordRequest { return (r.person, r.model) }
+            if let c = m.card { return (c.person, c.model) }
+            if let p = m.person { return (p.name, p.model) }
+        }
+        return nil
+    }
+
+    /// "Записать ещё раз" under an unclear verdict: a new card for the same person, without retelling anything.
+    public func recheck(personId: String) async {
+        guard let id = chatId, busy == nil else { return }
+        busy = .sending
+        defer { busy = nil }
+        do {
+            messages.append(contentsOf: try await api.check(personId: personId, symptoms: [], in: id))
+            await refreshPending()
+            onChanged()
+        } catch {
+            fail(error)
+        }
+    }
+
     /// Start a check from a button (works also when the assistant is switched off on the server).
     public func check(person: Person, symptoms: [String] = []) async {
         guard let id = chatId, busy == nil else { return }

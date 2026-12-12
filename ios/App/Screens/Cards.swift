@@ -18,6 +18,11 @@ struct RecordCard: View {
             }
             if active {
                 ChestDiagram(done: Set(chat.attachments.keys), width: 150).frame(maxWidth: .infinity).padding(.vertical, 6)
+                Text(chat.attachments.isEmpty ? "Лучше все 4 точки, хватит и одной · 20–30 секунд каждая"
+                     : "Прикреплено \(chat.attachments.count) из \(request.sites.count)")
+                    .font(Typo.sans(12, .medium)).foregroundStyle(chat.attachments.isEmpty ? Palette.ink3 : Palette.brand)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.bottom, 6)
+                    .contentTransition(.numericText())
                 if chat.attachments.isEmpty {
                     Button { router.pick(.any) } label: { Label("Выбрать файлы сразу", systemImage: "square.stack.3d.up") }
                         .buttonStyle(GhostButton())
@@ -126,6 +131,7 @@ struct AnalysisProgress: View {
 
 /// The verdict card: drawn from the models' codes only (Texts.card); the assistant cannot change it.
 struct ResultCardView: View {
+    @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.zoomNamespace) private var zoom
     let card: ResultCard
@@ -164,6 +170,11 @@ struct ResultCardView: View {
                 Label(note, systemImage: "info.circle").font(Typo.sans(13)).foregroundStyle(Color(hex: 0x3C4B5E))
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.unclear.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(.top, 10)
+            }
+            if card.verdict == .unclear, let person = card.personId {
+                // the usual cause is the recording: one tap opens a new card for the same person
+                Button { Task { await app.chat.recheck(personId: person) } } label: { Label("Записать ещё раз", systemImage: "arrow.clockwise") }
+                    .buttonStyle(FilledButton(color: Palette.brand, height: 48)).padding(.top, 14)
             }
             HStack(spacing: 8) {
                 Button { router.path.append(.result(card.resultId)) } label: { Label("Подробнее", systemImage: "chevron.right").labelStyle(TrailingIcon()) }

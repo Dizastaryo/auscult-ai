@@ -76,6 +76,39 @@ public enum Texts {
          "emergency": "Скорая помощь, 103"][code] ?? code
     }
 
+    /// What to search for in Maps: the specialist of the plan, near the person.
+    public static func mapsQuery(_ plan: Plan) -> String? {
+        switch plan.specialist {
+        case "pediatric_cardiologist": return "детский кардиолог"
+        case "cardiologist": return "кардиолог"
+        case "pediatrician": return "детская поликлиника"
+        case "therapist": return "поликлиника терапевт"
+        default: return nil                                    // emergency: the plan says call 103, not search
+        }
+    }
+
+    /// The reminder to book the visit: sooner plans remind sooner. nil: nothing to book (an emergency).
+    public struct Reminder: Equatable, Sendable {
+        public var title: String
+        public var body: String
+        public var afterDays: Int
+    }
+
+    public static func reminder(_ plan: Plan) -> Reminder? {
+        let days: Int
+        switch plan.urgency {
+        case "now": return nil
+        case "days": days = 1
+        case "weeks": days = 3
+        default: days = 14
+        }
+        let who = specialist(plan.specialist).lowercased()
+        let tests = plan.tests.prefix(2).map { test($0.code) }.joined(separator: ", ")
+        return Reminder(title: "Запись к врачу: \(plan.person)",
+                        body: "По плану Tyńda — \(who), \(urgency(plan.urgency).short)." + (tests.isEmpty ? "" : " Обследования: \(tests)."),
+                        afterDays: days)
+    }
+
     public static func test(_ code: String) -> String {
         ["echo": "УЗИ сердца (ЭхоКГ)", "ecg": "ЭКГ", "holter": "Холтер: ЭКГ за сутки", "bp_monitoring": "Давление за сутки (СМАД)",
          "stress_test": "Нагрузочный тест", "blood_count": "Общий анализ крови", "nt_probnp": "NT-proBNP, анализ крови",

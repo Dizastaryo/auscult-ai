@@ -158,3 +158,26 @@ final class LegalTests: XCTestCase {
         XCTAssertTrue(Legal.consentLine.contains("данных о здоровье"))
     }
 }
+
+
+final class PlanActionsTests: XCTestCase {
+    func plan(_ urgency: String, _ specialist: String) -> Plan {
+        Plan(person: "Алия", personId: "p1", resultId: "r1", urgency: urgency, specialist: specialist,
+             tests: [.init(code: "echo", why: "x"), .init(code: "ecg", why: "y"), .init(code: "holter", why: "z")], summary: "")
+    }
+
+    func testReminderFollowsTheUrgency() {
+        XCTAssertNil(Texts.reminder(plan("now", "emergency")))
+        XCTAssertEqual(Texts.reminder(plan("days", "cardiologist"))?.afterDays, 1)
+        XCTAssertEqual(Texts.reminder(plan("weeks", "pediatric_cardiologist"))?.afterDays, 3)
+        XCTAssertEqual(Texts.reminder(plan("routine", "pediatrician"))?.afterDays, 14)
+        let r = Texts.reminder(plan("weeks", "pediatric_cardiologist"))!
+        XCTAssertEqual(r.title, "Запись к врачу: Алия")
+        XCTAssertTrue(r.body.contains("детский кардиолог") && r.body.contains("УЗИ сердца") && !r.body.contains("Холтер"))
+    }
+
+    func testMapsLookForTheRightDoctor() {
+        XCTAssertEqual(Texts.mapsQuery(plan("weeks", "pediatric_cardiologist")), "детский кардиолог")
+        XCTAssertNil(Texts.mapsQuery(plan("now", "emergency")))
+    }
+}

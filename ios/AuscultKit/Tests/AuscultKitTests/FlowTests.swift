@@ -148,6 +148,9 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(chat.anchor, chat.messages.first { $0.kind == .analysis }?.id)     // the screen stops at the card, not the text
         XCTAssertEqual(chat.messages.last?.plan?.specialist, "pediatric_cardiologist")
         XCTAssertEqual(chat.suggestions, ["Это опасно?", "Зачем эти обследования?", "Проверить ещё кого-то"])
+        XCTAssertEqual(chat.subject?.name, "Алия")                          // the header says whom the chat is about
+        await chat.recheck(personId: card.personId ?? "")
+        XCTAssertNotNil(chat.activeRequest)                                 // "Записать ещё раз": a new card at once
     }
 
     func testSeveralFilesFindTheirPoints() async throws {
