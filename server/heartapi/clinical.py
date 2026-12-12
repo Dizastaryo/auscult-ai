@@ -6,6 +6,8 @@ The roles are split on purpose:
   proposes the plan (give_plan);
 - this module is the safety net: from the same facts it computes the least a plan must contain (how soon, which specialist, which
   tests). Claude may ask for more or sooner, never for less or later. The plan is drawn by the app from codes, like the verdict.
+The rules follow the clinical protocols of the Ministry of Health of Kazakhstan (PROTOCOLS): every rule that rests on one names it, and
+the plan carries those names, so a doctor can check where each test comes from.
 """
 from enum import Enum
 
@@ -55,6 +57,35 @@ class Test(str, Enum):
     pulse_oximetry = "pulse_oximetry"
 
 
+# Clinical protocols of the Ministry of Health of the Republic of Kazakhstan (approved by the Joint Commission on the quality of medical
+# services; texts on diseases.medelement.com). Quoted rules are the ones the safety net follows.
+PROTOCOLS = {
+    "chf": {"title": "Хроническая сердечная недостаточность", "approved": "Протокол №179 от 09.02.2023",
+            "url": "https://diseases.medelement.com/disease/хроническая-сердечная-недостаточность-кп-рк-2023/17546",
+            "rule": "12-канальная ЭКГ всем пациентам с СН; эхокардиография — ключевое исследование; NT-proBNP"},
+    "af": {"title": "Фибрилляция и трепетание предсердий", "approved": "Протокол №105 от 09.07.2020",
+           "url": "https://diseases.medelement.com/disease/фибрилляция-и-трепетание-предсердий-2019/16467",
+           "rule": "ЭКГ обязательно; трансторакальная ЭхоКГ всем пациентам с ФП (I, C); суточное мониторирование ЭКГ (IIa); ТТГ"},
+    "ah": {"title": "Артериальная гипертензия у взрослых", "approved": "Протокол №253 от 10.06.2026",
+           "url": "https://diseases.medelement.com/disease/артериальная-гипертензия-у-взрослых-кп-рк-2026/19365",
+           "rule": "ЭКГ в 12 отведениях; СМАД всем пациентам; глюкоза натощак, липиды"},
+    "angina": {"title": "ИБС. Стабильная стенокардия напряжения", "approved": "Протокол №18 от 30.11.2015",
+               "url": "https://diseases.medelement.com/disease/ибс-стабильная-стенокардия-напряжения/14169",
+               "rule": "ЭКГ и ЭхоКГ в покое всем при подозрении (IC); ЭКГ с нагрузкой; липидный профиль; глюкоза"},
+    "vsd": {"title": "Дефект межжелудочковой перегородки (дети)", "approved": "Протокол №62 от 18.04.2019",
+            "url": "https://diseases.medelement.com/disease/дефект-межжелудочковой-перегородки-2018/16037",
+            "rule": "основной метод верификации — трансторакальная эхокардиография; ЭКГ; консультация детского кардиолога"},
+    "pda": {"title": "Открытый артериальный проток (дети)", "approved": "Протокол №62 от 18.04.2019",
+            "url": "https://diseases.medelement.com/disease/открытый-артериальный-проток-2018/16043",
+            "rule": "основной метод верификации — трансторакальная эхокардиография; ЭКГ; консультация детского кардиолога"},
+    "acs": {"title": "Острый коронарный синдром без подъёма сегмента ST", "approved": "Протокол №5 от 23.06.2016",
+            "url": "https://diseases.medelement.com/disease/острый-коронарный-синдром-без-подъема-сегмента-st/14742",
+            "rule": "незамедлительная транспортировка в профильный стационар; ЭКГ в первые 10 минут"},
+    "syncope": {"title": "Синкопе", "approved": "Протокол №105 от 09.07.2020",
+                "url": "https://diseases.medelement.com/disease/синкопе-2018/16468",
+                "rule": "ЭКГ покоя; холтеровское мониторирование; СМАД; консультация кардиолога при кардиогенном генезе"},
+}
+
 URGENCY_ORDER = list(Urgency)
 SPECIALIST_RANK = {Specialist.pediatrician: 1, Specialist.therapist: 1, Specialist.pediatric_cardiologist: 2, Specialist.cardiologist: 2,
                    Specialist.emergency: 3}
@@ -83,13 +114,15 @@ class Need:
         self.urgency = Urgency.routine
         self.specialist: Specialist | None = None
         self.tests: list[Test] = []
+        self.basis: list[str] = []          # keys of PROTOCOLS the rules that fired rest on
 
-    def at_least(self, urgency: Urgency, specialist: Specialist | None, *tests: Test) -> None:
+    def at_least(self, urgency: Urgency, specialist: Specialist | None, *tests: Test, basis: tuple[str, ...] = ()) -> None:
         if URGENCY_ORDER.index(urgency) > URGENCY_ORDER.index(self.urgency):
             self.urgency = urgency
         if specialist and (self.specialist is None or SPECIALIST_RANK[specialist] > SPECIALIST_RANK[self.specialist]):
             self.specialist = specialist
         self.tests += [t for t in tests if t not in self.tests]
+        self.basis += [b for b in basis if b not in self.basis]
 
 
 def need(child: bool, result: dict | None, symptoms: list[str], risks: list[str]) -> Need:
@@ -100,21 +133,21 @@ def need(child: bool, result: dict | None, symptoms: list[str], risks: list[str]
     doctor = Specialist.pediatric_cardiologist if child else Specialist.cardiologist
     first = Specialist.pediatrician if child else Specialist.therapist
     if sym & URGENT:
-        n.at_least(Urgency.now, Specialist.emergency)
+        n.at_least(Urgency.now, Specialist.emergency, basis=("acs",) if Symptom.chest_pain in sym else ())
         return n
     if result:
         v = result.get("verdict")
         if child:
             if v == "signs":
-                n.at_least(Urgency.weeks, doctor, Test.echo, Test.ecg)
+                n.at_least(Urgency.weeks, doctor, Test.echo, Test.ecg, basis=("vsd", "pda"))
             elif v == "unclear":
                 n.at_least(Urgency.weeks, first)
         else:
             a = result.get("adult") or {}
             if a.get("pumping_function") == "signs":
-                n.at_least(Urgency.days, doctor, Test.echo, Test.ecg, Test.nt_probnp)
+                n.at_least(Urgency.days, doctor, Test.echo, Test.ecg, Test.nt_probnp, basis=("chf",))
             if a.get("rhythm") == "irregular":
-                n.at_least(Urgency.days, doctor, Test.ecg, Test.holter)
+                n.at_least(Urgency.days, doctor, Test.ecg, Test.holter, Test.echo, Test.thyroid, basis=("af",))
             if a.get("pulse_flag") in ("slow", "fast"):
                 n.at_least(Urgency.weeks, first, Test.ecg)
             if v == "unclear":
@@ -123,26 +156,28 @@ def need(child: bool, result: dict | None, symptoms: list[str], risks: list[str]
     if child:
         if sym & {Symptom.poor_feeding_or_growth, Symptom.fatigue, Symptom.frequent_infections, Symptom.breathlessness_on_exertion,
                   Symptom.swelling}:
-            n.at_least(Urgency.weeks, doctor, Test.echo)
+            n.at_least(Urgency.weeks, doctor, Test.echo, basis=("vsd", "pda"))
         if sym & {Symptom.palpitations, Symptom.dizziness, Symptom.chest_pain_on_exertion}:
             n.at_least(Urgency.weeks, doctor, Test.ecg, Test.holter)
         if risk & {RiskFactor.genetic_syndrome, RiskFactor.family_heart_disease, RiskFactor.family_sudden_death}:
             n.at_least(Urgency.routine, doctor, Test.echo, Test.ecg)
         return n
     if Symptom.chest_pain_on_exertion in sym:
-        n.at_least(Urgency.days, doctor, Test.ecg, Test.stress_test, Test.lipids)
+        n.at_least(Urgency.days, doctor, Test.ecg, Test.echo, Test.stress_test, Test.lipids, Test.glucose, basis=("angina",))
     if sym & {Symptom.breathlessness_on_exertion, Symptom.swelling}:
-        n.at_least(Urgency.weeks, doctor, Test.ecg, Test.echo, Test.nt_probnp, Test.blood_count)
+        n.at_least(Urgency.weeks, doctor, Test.ecg, Test.echo, Test.nt_probnp, Test.blood_count, basis=("chf",))
     if Symptom.palpitations in sym:
-        n.at_least(Urgency.weeks, doctor, Test.ecg, Test.holter, Test.thyroid)
+        n.at_least(Urgency.weeks, doctor, Test.ecg, Test.holter, Test.thyroid, basis=("af",))
     if Symptom.dizziness in sym:
-        n.at_least(Urgency.weeks, first, Test.ecg, Test.holter, Test.bp_monitoring)
+        n.at_least(Urgency.weeks, first, Test.ecg, Test.holter, Test.bp_monitoring, basis=("syncope",))
     if Symptom.fatigue in sym:
         n.at_least(Urgency.weeks, first, Test.ecg, Test.blood_count, Test.thyroid)
     if RiskFactor.family_sudden_death in risk:
         n.at_least(Urgency.weeks, doctor, Test.ecg, Test.echo)
     if risk & {RiskFactor.hypertension, RiskFactor.diabetes, RiskFactor.smoking, RiskFactor.high_cholesterol, RiskFactor.heart_disease}:
         n.at_least(Urgency.routine, first, Test.ecg, Test.lipids, Test.glucose)
+    if RiskFactor.hypertension in risk:
+        n.at_least(Urgency.routine, first, Test.bp_monitoring, basis=("ah",))
     return n
 
 
@@ -169,5 +204,6 @@ def merge(proposed: dict, n: Need, child: bool) -> dict:
     tests += [{"code": x.value, "why": tr(WHY[x])} for x in added]
     if urgency == Urgency.now:
         specialist, tests = Specialist.emergency, []
+    basis = [{"title": PROTOCOLS[k]["title"], "approved": PROTOCOLS[k]["approved"], "url": PROTOCOLS[k]["url"]} for k in n.basis]
     return {"urgency": urgency.value, "specialist": specialist.value, "tests": tests, "summary": (proposed.get("summary") or "").strip()[:400],
-            "raised": {"urgency": raised, "tests": [t.value for t in added]}}
+            "basis": basis, "raised": {"urgency": raised, "tests": [t.value for t in added]}}

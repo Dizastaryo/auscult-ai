@@ -18,8 +18,9 @@ def test_clean_sound_does_not_cancel_complaints():
     n = need(False, {"verdict": "no_signs", "adult": {"pumping_function": "no_signs", "rhythm": "regular"}}, ["chest_pain_on_exertion"], [])
     out = merge(plan(), n, child=False)
     assert out["urgency"] == "days" and out["specialist"] == "cardiologist"
-    assert {t["code"] for t in out["tests"]} == {"ecg", "stress_test", "lipids"}
-    assert out["raised"]["urgency"] and set(out["raised"]["tests"]) == {"ecg", "stress_test", "lipids"}
+    expected = {"ecg", "echo", "stress_test", "lipids", "glucose"}           # the stable angina protocol (МЗ РК, №18 от 30.11.2015)
+    assert {t["code"] for t in out["tests"]} == expected
+    assert out["raised"]["urgency"] and set(out["raised"]["tests"]) == expected
 
 
 def test_findings_of_the_model():
@@ -54,3 +55,18 @@ def test_risk_factors_alone_make_a_routine_check():
     assert out["urgency"] == "routine" and {t["code"] for t in out["tests"]} == {"ecg", "lipids", "glucose"}
     early = merge(plan(), need(False, None, [], ["family_sudden_death"]), child=False)
     assert early["urgency"] == "weeks" and early["specialist"] == "cardiologist"
+
+
+def test_the_rules_follow_the_kazakhstan_protocols():
+    """Irregular rhythm: echo and thyroid as the AF protocol requires; exertional chest pain: echo at rest (stable angina protocol);
+    hypertension: 24-hour blood pressure (AH protocol). The plan names the protocols it rests on."""
+    from heartapi.clinical import PROTOCOLS, Test, merge, need
+    n = need(False, {"verdict": "signs", "adult": {"rhythm": "irregular", "pumping_function": "no_signs"}}, [], [])
+    assert {Test.echo, Test.thyroid, Test.holter, Test.ecg} <= set(n.tests) and n.basis == ["af"]
+    n = need(False, None, ["chest_pain_on_exertion"], ["hypertension"])
+    assert Test.echo in n.tests and Test.bp_monitoring in n.tests and n.basis == ["angina", "ah"]
+    plan = merge({"urgency": "days", "specialist": "cardiologist", "tests": [], "summary": ""}, n, child=False)
+    assert [b["approved"] for b in plan["basis"]] == [PROTOCOLS["angina"]["approved"], PROTOCOLS["ah"]["approved"]]
+    assert all(b["url"].startswith("https://diseases.medelement.com/") for b in plan["basis"])
+    kid = need(True, {"verdict": "signs"}, [], [])
+    assert kid.basis == ["vsd", "pda"] and Test.echo in kid.tests

@@ -93,7 +93,9 @@ child: pediatric cardiologist, echo, ECG; reduced pumping function: cardiologist
 ECG, Holter; chest pain with effort: cardiologist within days, ECG, stress test, lipids; palpitations: ECG, Holter, thyroid; \
 breathlessness or swelling: echo, NT-proBNP, blood count; dizzy spells: ECG, Holter, blood pressure monitoring; risk factors without \
 complaints: routine check with a therapist, ECG, lipids, glucose. The server adds what safety requires and may make it sooner: its \
-answer is the final plan, and the app shows it as a card right after your text. So in your text do not list the tests (the card \
+answer is the final plan, and the app shows it as a card right after your text. Its basis lists the clinical protocols of the Ministry \
+of Health of Kazakhstan the safety rules follow: you may say in a few words that the plan follows them («по клиническому протоколу \
+МЗ РК»), never invent a protocol that is not listed. So in your text do not list the tests (the card \
 does): say how soon and to whom, and the one or two most important reasons. Your words must match the final plan; if the server \
 raised it, do not mention the server or the app, speak of the final plan as yours.
 
