@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from . import admin, auth, chats, samples
+from .i18n import LANG, from_header, t
 from .analysis import (ADULT_FROM_YEARS, CHILD_FROM_MONTHS, LIMITED_CHILD_FROM, LIMITS, MAX_BYTES, MAX_FILES, RELIABLE_ADULT_FROM, Analyzer,
                        Refusal, parse_list)
 from .assistant import Assistant
@@ -88,12 +89,12 @@ def create_app(models_dir: Path | str | None = None, api_key: str | None = None,
 
     @app.exception_handler(Refusal)
     async def refusal(_: Request, e: Refusal):
-        return JSONResponse(status_code=e.status, content=body(e.code, e.message))
+        return JSONResponse(status_code=e.status, content=body(e.code, t(e.message)))
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_: Request, e: RequestValidationError):
         fields = ", ".join(".".join(str(p) for p in err["loc"][1:]) for err in e.errors())
-        return JSONResponse(status_code=422, content=body("bad_request", f"Неверные или пропущенные поля: {fields}"))
+        return JSONResponse(status_code=422, content=body("bad_request", t("Неверные или пропущенные поля: {fields}", fields=fields)))
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, e: HTTPException):
@@ -101,14 +102,15 @@ def create_app(models_dir: Path | str | None = None, api_key: str | None = None,
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
+        LANG.set(from_header(request.headers.get("accept-language")))       # Kazakh or Russian: the app's interface language
         if cfg.api_key and request.url.path in BARE and request.headers.get("x-api-key") != cfg.api_key:
-            return JSONResponse(status_code=401, content=body("unauthorized", "Нужен ключ доступа."))
+            return JSONResponse(status_code=401, content=body("unauthorized", t("Нужен ключ доступа.")))
         try:
             size = int(request.headers.get("content-length") or 0)
         except ValueError:
-            return JSONResponse(status_code=400, content=body("bad_request", "Неверный заголовок Content-Length."))
+            return JSONResponse(status_code=400, content=body("bad_request", t("Неверный заголовок Content-Length.")))
         if size > MAX_FILES * MAX_BYTES + 2 ** 16:
-            return JSONResponse(status_code=413, content=body("too_large", "Слишком большой запрос."))
+            return JSONResponse(status_code=413, content=body("too_large", t("Слишком большой запрос.")))
         response = await call_next(request)
         response.headers.setdefault("x-content-type-options", "nosniff")
         response.headers.setdefault("referrer-policy", "no-referrer")
@@ -132,7 +134,7 @@ def create_app(models_dir: Path | str | None = None, api_key: str | None = None,
     @app.post("/v1/analyses", response_model=Analysis)
     async def analyse(age_months: int = Form(..., ge=0, le=1500), files: list[UploadFile] = File(...), sites: str = Form(""), symptoms: str = Form("")):
         if len(files) > MAX_FILES:
-            raise Refusal(422, "file_count", f"Нужно от 1 до {MAX_FILES} записей.")
+            raise Refusal(422, "file_count", t("Нужно от 1 до {n} записей.", n=MAX_FILES))
         data = [await f.read(MAX_BYTES + 1) for f in files]
         out = await app.state.analyzer.run(age_months, data, parse_list(sites, Site, "sites"), parse_list(symptoms, Symptom, "symptoms"))
         a = out.analysis

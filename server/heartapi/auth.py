@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from .analysis import Refusal
 from .db import Database, LoginRequest, User, UserSession, audit, now
+from .i18n import t
 from .security import RateLimit, digest, login_code, normalize_phone, same, token
 from .settings import Settings
 from .whatsapp import REPLIES
@@ -149,7 +150,7 @@ async def start(request: Request):
             code = login_code()
         req = LoginRequest(code=code, secret_hash=digest(secret), expires_at=now() + timedelta(seconds=st.login_ttl))
         s.add(req)
-    text = f"Код входа в Tyńda: {code}"
+    text = t("Код входа в Tyńda: {code}", code=code)
     return Started(id=req.id, secret=secret, code=code, number=number, text=text, link=f"https://wa.me/{number}?text={quote(text)}",
                    expires_in=st.login_ttl)
 

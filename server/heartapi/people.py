@@ -26,23 +26,26 @@ def plural(n: int, one: str, few: str, many: str) -> str:
     return many
 
 
+from .i18n import plural as words_for, t  # noqa: E402
+
+
 def age_words(months: int) -> str:
     if months < 0:
-        return "ещё не родился"
+        return t("ещё не родился")
     if months < 24:
-        return f"{months} {plural(months, 'месяц', 'месяца', 'месяцев')}"
+        return f"{months} {words_for(months, 'месяц', 'месяца', 'месяцев')}"
     y = months // 12
-    return f"{y} {plural(y, 'год', 'года', 'лет')}"
+    return f"{y} {words_for(y, 'год', 'года', 'лет')}"
 
 
 def model_for(months: int) -> dict:
     """What the app shows next to a person and what the assistant is told: which model, and how sure it can be at this age."""
     years = months / 12
     if months < CHILD_FROM_MONTHS:
-        return {"branch": None, "model": "нет", "note": "до 3 месяцев проверка не проводится"}
+        return {"branch": None, "model": t("нет"), "note": t("до 3 месяцев проверка не проводится")}
     if years < ADULT_FROM_YEARS:
-        return {"branch": "child", "model": "детская", "reliability": "limited" if years >= LIMITED_CHILD_FROM else "normal"}
-    return {"branch": "adult", "model": "взрослая", "reliability": "limited" if years < RELIABLE_ADULT_FROM else "normal"}
+        return {"branch": "child", "model": t("детская"), "reliability": "limited" if years >= LIMITED_CHILD_FROM else "normal"}
+    return {"branch": "adult", "model": t("взрослая"), "reliability": "limited" if years < RELIABLE_ADULT_FROM else "normal"}
 
 
 def validate(birth_year: int, birth_month: int | None, today: date | None = None) -> str | None:

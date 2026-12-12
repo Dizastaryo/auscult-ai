@@ -9,6 +9,7 @@ The roles are split on purpose:
 """
 from enum import Enum
 
+from .i18n import t as tr
 from .schemas import URGENT, Symptom
 
 
@@ -159,13 +160,13 @@ def merge(proposed: dict, n: Need, child: bool) -> dict:
     if n.specialist and SPECIALIST_RANK[n.specialist] > SPECIALIST_RANK[specialist]:
         specialist = n.specialist
     tests, seen = [], set()
-    for t in proposed.get("tests", []):
-        code = Test(t["code"])
+    for item in proposed.get("tests", []):
+        code = Test(item["code"])
         if code not in seen:
             seen.add(code)
-            tests.append({"code": code.value, "why": (t.get("why") or WHY[code]).strip()[:120]})
+            tests.append({"code": code.value, "why": (item.get("why") or tr(WHY[code])).strip()[:120]})
     added = [t for t in n.tests if t not in seen]
-    tests += [{"code": t.value, "why": WHY[t]} for t in added]
+    tests += [{"code": x.value, "why": tr(WHY[x])} for x in added]
     if urgency == Urgency.now:
         specialist, tests = Specialist.emergency, []
     return {"urgency": urgency.value, "specialist": specialist.value, "tests": tests, "summary": (proposed.get("summary") or "").strip()[:400],

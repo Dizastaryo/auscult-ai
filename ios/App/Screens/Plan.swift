@@ -16,20 +16,20 @@ struct PlanCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "list.clipboard").font(.system(size: 13, weight: .semibold)).foregroundStyle(tone)
-                Text("Что делать дальше · \(plan.person)").kicker().lineLimit(1)
+                Text(L("Что делать дальше · {0}", plan.person)).kicker().lineLimit(1)
             }
             PlanContent(plan: plan).padding(.top, 12)
             if plan.urgency == "now" {
-                Button { openURL(.phone("103")) } label: { Label("Позвонить 103", systemImage: "phone.fill") }
+                Button { openURL(.phone("103")) } label: { Label(L("Позвонить 103"), systemImage: "phone.fill") }
                     .buttonStyle(FilledButton(color: Palette.urgent)).padding(.top, 16)
             } else {
                 HStack(spacing: 8) {
                     if let q = Texts.mapsQuery(plan), let url = Reminders.maps(q) {
-                        Button { openURL(url) } label: { Label("Найти рядом", systemImage: "mappin.and.ellipse") }
+                        Button { openURL(url) } label: { Label(L("Найти рядом"), systemImage: "mappin.and.ellipse") }
                     }
                     if let r = Texts.reminder(plan) {
                         Button { Task { await remind(r) } } label: {
-                            Label(reminded.map { "Напомню \(Reminders.day($0))" } ?? "Напомнить", systemImage: reminded == nil ? "bell" : "bell.badge.fill")
+                            Label(reminded.map { L("Напомню {0}", Reminders.day($0)) } ?? L("Напомнить"), systemImage: reminded == nil ? "bell" : "bell.badge.fill")
                         }
                         .disabled(reminded != nil)
                     }
@@ -40,11 +40,11 @@ struct PlanCard: View {
                     Text(reminderProblem).font(Typo.sans(12)).foregroundStyle(Palette.signs).padding(.top, 6)
                 }
                 if let id = plan.resultId {
-                    Button { router.path.append(.report(id)) } label: { Label("Отчёт для врача", systemImage: "doc.text") }
+                    Button { router.path.append(.report(id)) } label: { Label(L("Отчёт для врача"), systemImage: "doc.text") }
                         .buttonStyle(GhostButton()).padding(.top, 8)
                 }
             }
-            Text("План составил ИИ-помощник по ответу модели и вашим словам, с проверкой по медицинским правилам. Это не назначение: обсудите его с врачом.")
+            Text(L("План составил ИИ-помощник по ответу модели и вашим словам, с проверкой по медицинским правилам. Это не назначение: обсудите его с врачом."))
                 .font(Typo.sans(12)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
         }
         .padding(20)
@@ -65,7 +65,7 @@ struct PlanCard: View {
         if let when = await Reminders.schedule(r, id: reminderId) {
             reminded = when
         } else {
-            reminderProblem = "Не получилось поставить напоминание: разрешите уведомления для Tyńda в Настройках."
+            reminderProblem = L("Не получилось поставить напоминание: разрешите уведомления для Tyńda в Настройках.")
         }
     }
 }
@@ -104,7 +104,7 @@ enum Reminders {
 
     static func day(_ d: Date) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = Lang.current.locale
         f.dateFormat = "d MMMM"
         return f.string(from: d)
     }
@@ -117,11 +117,11 @@ struct PlanContent: View {
     var body: some View {
         let tone = Palette.tone(Texts.urgencyTone(plan.urgency))
         VStack(alignment: .leading, spacing: 0) {
-            fact(icon: "calendar", tint: tone, label: "Когда", value: Texts.urgency(plan.urgency).title, big: true)
+            fact(icon: "calendar", tint: tone, label: L("Когда"), value: Texts.urgency(plan.urgency).title, big: true)
             Divider1().padding(.vertical, 10)
-            fact(icon: "stethoscope", tint: Palette.brand, label: "К кому", value: Texts.specialist(plan.specialist), big: false)
+            fact(icon: "stethoscope", tint: Palette.brand, label: L("К кому"), value: Texts.specialist(plan.specialist), big: false)
             if !plan.tests.isEmpty {
-                Text("Обследования").kicker().padding(.top, 16).padding(.bottom, 4)
+                Text(L("Обследования")).kicker().padding(.top, 16).padding(.bottom, 4)
                 ForEach(Array(plan.tests.enumerated()), id: \.offset) { i, t in
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(i + 1)").font(Typo.mono(12)).foregroundStyle(Palette.brand)

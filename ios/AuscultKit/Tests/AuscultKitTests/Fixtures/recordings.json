@@ -25,7 +25,7 @@
      }
     ]
    },
-   "created_at": "2026-12-12T12:38:58.520761+00:00"
+   "created_at": "2026-12-12T14:28:27.264146+00:00"
   },
   {
    "id": 9,
@@ -33,10 +33,10 @@
    "kind": "analysis",
    "text": null,
    "data": {
-    "result_id": "6dfac2de1c22428daf77814a60ba0a60",
+    "result_id": "ed6b21ada54f4a18858abc935884ff03",
     "person": "Алия",
-    "person_id": "6d3e61a2ad884d9e9eaf6b09f5b8fabb",
-    "created_at": "2026-12-12T12:38:58.505845+00:00",
+    "person_id": "63cad8b7daca46c096303eaf2e327949",
+    "created_at": "2026-12-12T14:28:27.250040+00:00",
     "verdict": "signs",
     "model": "детская",
     "reliability": "normal",
@@ -71,7 +71,7 @@
      "fatigue"
     ]
    },
-   "created_at": "2026-12-12T12:38:58.521777+00:00"
+   "created_at": "2026-12-12T14:28:27.264912+00:00"
   },
   {
    "id": 10,
@@ -79,7 +79,7 @@
    "kind": "text",
    "text": "Модель услышала шум, который стоит показать детскому кардиологу.",
    "data": null,
-   "created_at": "2026-12-12T12:38:58.548399+00:00"
+   "created_at": "2026-12-12T14:28:27.292401+00:00"
   },
   {
    "id": 11,
@@ -88,8 +88,8 @@
    "text": null,
    "data": {
     "person": "Алия",
-    "person_id": "6d3e61a2ad884d9e9eaf6b09f5b8fabb",
-    "result_id": "6dfac2de1c22428daf77814a60ba0a60",
+    "person_id": "63cad8b7daca46c096303eaf2e327949",
+    "result_id": "ed6b21ada54f4a18858abc935884ff03",
     "urgency": "weeks",
     "specialist": "pediatric_cardiologist",
     "tests": [
@@ -104,7 +104,7 @@
     ],
     "summary": "Шум и быстрая утомляемость вместе стоит показать детскому кардиологу."
    },
-   "created_at": "2026-12-12T12:38:58.548399+00:00"
+   "created_at": "2026-12-12T14:28:27.292401+00:00"
   }
  ]
 }

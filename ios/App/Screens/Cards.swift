@@ -12,21 +12,21 @@ struct RecordCard: View {
         let chat = app.chat
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Записи · \(request.person)").kicker()
+                Text(L("Записи · {0}", request.person)).kicker()
                 Spacer()
-                Text(request.model + " модель").font(Typo.sans(11, .semibold, relativeTo: .caption2)).foregroundStyle(Palette.brand)
+                Text(request.model + L(" модель")).font(Typo.sans(11, .semibold, relativeTo: .caption2)).foregroundStyle(Palette.brand)
             }
             if active {
                 ChestDiagram(done: Set(chat.attachments.keys), width: 150).frame(maxWidth: .infinity).padding(.vertical, 6)
-                Text(chat.attachments.isEmpty ? "Лучше все 4 точки, хватит и одной · 20–30 секунд каждая"
-                     : "Прикреплено \(chat.attachments.count) из \(request.sites.count)")
+                Text(chat.attachments.isEmpty ? L("Лучше все 4 точки, хватит и одной · 20–30 секунд каждая")
+                     : L("Прикреплено {0} из {1}", chat.attachments.count, request.sites.count))
                     .font(Typo.sans(12, .medium)).foregroundStyle(chat.attachments.isEmpty ? Palette.ink3 : Palette.brand)
                     .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.bottom, 6)
                     .contentTransition(.numericText())
                 if chat.attachments.isEmpty {
-                    Button { router.pick(.any) } label: { Label("Выбрать файлы сразу", systemImage: "square.stack.3d.up") }
+                    Button { router.pick(.any) } label: { Label(L("Выбрать файлы сразу"), systemImage: "square.stack.3d.up") }
                         .buttonStyle(GhostButton())
-                    Text("Точку узнаем по имени файла (AV, PV, TV, MV), остальные встанут по порядку.")
+                    Text(L("Точку узнаем по имени файла (AV, PV, TV, MV), остальные встанут по порядку."))
                         .font(Typo.sans(12)).foregroundStyle(Palette.ink3).frame(maxWidth: .infinity).multilineTextAlignment(.center)
                         .padding(.top, 6).padding(.bottom, 4)
                 }
@@ -38,16 +38,16 @@ struct RecordCard: View {
                     }
                 }
                 Button { Task { await chat.upload() } } label: {
-                    Text(chat.attachments.isEmpty ? "Прикрепите хотя бы одну запись"
-                         : "Отправить на анализ · \(chat.attachments.count) \(Texts.plural(chat.attachments.count, "запись", "записи", "записей"))")
+                    Text(chat.attachments.isEmpty ? L("Прикрепите хотя бы одну запись")
+                         : L("Отправить на анализ · {0} {1}", chat.attachments.count, Texts.plural(chat.attachments.count, "запись", "записи", "записей")))
                 }
                 .buttonStyle(FilledButton(color: chat.canUpload ? Palette.brand : Palette.ink4, height: 48))
                 .disabled(!chat.canUpload)
                 .padding(.top, 10)
-                Button { router.howTo = true } label: { Label("Как записать", systemImage: "book") }
+                Button { router.howTo = true } label: { Label(L("Как записать"), systemImage: "book") }
                     .font(Typo.sans(14, .medium)).foregroundStyle(Palette.ink2).frame(maxWidth: .infinity, minHeight: 40)
             } else {
-                Text("Этот запрос закрыт. Для новой проверки напишите помощнику или нажмите ✎ вверху.")
+                Text(L("Этот запрос закрыт. Для новой проверки напишите помощнику или нажмите ✎ вверху."))
                     .font(Typo.small).foregroundStyle(Palette.ink3).padding(.top, 6)
             }
         }
@@ -73,18 +73,18 @@ private struct PointRow: View {
                 if let a = attachment {
                     Text("\(a.fileName) · \(Texts.seconds(a.info?.seconds ?? 0))").font(Typo.mono(12)).foregroundStyle(Palette.ink3).lineLimit(1).truncationMode(.middle)
                 } else {
-                    Text(problem?.label ?? "не обязательно").font(Typo.sans(12)).foregroundStyle(problem == nil ? Palette.ink3 : Palette.signs)
+                    Text(problem?.label ?? L("не обязательно")).font(Typo.sans(12)).foregroundStyle(problem == nil ? Palette.ink3 : Palette.signs)
                 }
             }
             Spacer(minLength: 4)
             if attachment != nil {
-                QualityTag(text: "готово", good: true)
+                QualityTag(text: L("готово"), good: true)
                 Button(action: remove) { Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Palette.ink3).frame(width: 36, height: 44) }
-                    .accessibilityLabel("Убрать запись \(Texts.siteName(site))")
+                    .accessibilityLabel(L("Убрать запись {0}", Texts.siteName(site)))
             } else {
-                Button(action: pick) { Label("Файл", systemImage: "plus") }
+                Button(action: pick) { Label(L("Файл"), systemImage: "plus") }
                     .font(Typo.sans(14, .medium)).foregroundStyle(Palette.brand).frame(minWidth: 64, minHeight: 44)
-                    .accessibilityLabel("Прикрепить запись: \(Texts.siteName(site))")
+                    .accessibilityLabel(L("Прикрепить запись: {0}", Texts.siteName(site)))
             }
         }
         .padding(.vertical, 6)
@@ -101,12 +101,12 @@ struct AnalysisProgress: View {
             let s = t.date.timeIntervalSince(started)
             let step = s < 1 ? 0 : s < 2.5 ? 1 : s < 12 ? 2 : 3
             VStack(alignment: .leading, spacing: 0) {
-                Text("Анализ").kicker()
+                Text(L("Анализ")).kicker()
                 VStack(spacing: 0) {
-                    row(0, step, "Записи получены")
-                    row(1, step, "Проверка качества")
-                    row(2, step, "Модель слушает сердце…")
-                    row(3, step, "Готовлю результат")
+                    row(0, step, L("Записи получены"))
+                    row(1, step, L("Проверка качества"))
+                    row(2, step, L("Модель слушает сердце…"))
+                    row(3, step, L("Готовлю результат"))
                 }
                 .padding(.top, 6)
                 GeometryReader { g in
@@ -121,7 +121,7 @@ struct AnalysisProgress: View {
             .cardStyle()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Идёт анализ, записей: \(files)")
+        .accessibilityLabel(L("Идёт анализ, записей: {0}", files))
     }
 
     private func row(_ i: Int, _ step: Int, _ text: String) -> some View {
@@ -175,12 +175,12 @@ struct ResultCardView: View {
             }
             if card.verdict == .unclear, let person = card.personId {
                 // the usual cause is the recording: one tap opens a new card for the same person
-                Button { Task { await app.chat.recheck(personId: person) } } label: { Label("Записать ещё раз", systemImage: "arrow.clockwise") }
+                Button { Task { await app.chat.recheck(personId: person) } } label: { Label(L("Записать ещё раз"), systemImage: "arrow.clockwise") }
                     .buttonStyle(FilledButton(color: Palette.brand, height: 48)).padding(.top, 14)
             }
             HStack(spacing: 8) {
-                Button { router.path.append(.result(card.resultId)) } label: { Label("Подробнее", systemImage: "chevron.right").labelStyle(TrailingIcon()) }
-                Button { router.path.append(.report(card.resultId)) } label: { Label("Для врача", systemImage: "doc.text") }
+                Button { router.path.append(.result(card.resultId)) } label: { Label(L("Подробнее"), systemImage: "chevron.right").labelStyle(TrailingIcon()) }
+                Button { router.path.append(.report(card.resultId)) } label: { Label(L("Для врача"), systemImage: "doc.text") }
             }
             .buttonStyle(GhostButton())
             .padding(.top, 14)
@@ -216,12 +216,12 @@ struct UrgentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label("Не ждите проверки", systemImage: "exclamationmark.triangle.fill")
+            Label(L("Не ждите проверки"), systemImage: "exclamationmark.triangle.fill")
                 .font(Typo.sans(12, .bold, relativeTo: .caption)).tracking(0.6).textCase(.uppercase).foregroundStyle(Palette.urgent)
-            Text("Вызовите скорую прямо сейчас").font(Typo.serif(23)).padding(.top, 10).padding(.bottom, 8)
+            Text(L("Вызовите скорую прямо сейчас")).font(Typo.serif(23)).padding(.top, 10).padding(.bottom, 8)
             Text(Texts.urgentText(reasons)).font(Typo.sans(15)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button { openURL(.phone("103")) } label: { Label("Позвонить 103", systemImage: "phone.fill") }
+                Button { openURL(.phone("103")) } label: { Label(L("Позвонить 103"), systemImage: "phone.fill") }
                     .buttonStyle(FilledButton(color: Palette.urgent))
                     .frame(maxWidth: .infinity).layoutPriority(2)
                 Button { openURL(.phone("112")) } label: { Text("112") }

@@ -82,7 +82,7 @@ struct ChatScreen: View {
     var body: some View {
         let chat = app.chat
         VStack(spacing: 0) {
-            TopBar(subtitle: chat.subject.map { "\($0.name) · \($0.model) модель" } ?? "ИИ-проверка сердца",
+            TopBar(subtitle: chat.subject.map { L("{0} · {1} модель", $0.name, $0.model) } ?? L("ИИ-проверка сердца"),
                    menu: { typing = false; withAnimation(.spring(duration: 0.35)) { router.drawer = true } },
                    new: { Task { await chat.startNew() } })
             ScrollViewReader { proxy in
@@ -93,7 +93,7 @@ struct ChatScreen: View {
                         }
                         switch chat.busy {
                         case .sending: TypingRow().id("busy")
-                        case .explaining: TypingRow(text: "Сопоставляю результат с вашими ответами и составляю план…").id("busy")
+                        case .explaining: TypingRow(text: L("Сопоставляю результат с вашими ответами и составляю план…")).id("busy")
                         case .analyzing(let n): AIRow { AnalysisProgress(files: n) }.id("busy")
                         case .starting: ProgressView().frame(maxWidth: .infinity).padding(.top, 40).id("busy")
                         case nil: EmptyView()
@@ -132,7 +132,7 @@ struct ChatScreen: View {
         }
         .overlay(alignment: .bottom) {
             if reading {
-                HStack(spacing: 8) { ProgressView(); Text("Открываю файлы…").font(Typo.sans(14)) }
+                HStack(spacing: 8) { ProgressView(); Text(L("Открываю файлы…")).font(Typo.sans(14)) }
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Palette.card, in: Capsule()).shadow(color: Palette.shadow.opacity(0.12), radius: 10, y: 4)
                     .padding(.bottom, 90)
@@ -145,8 +145,7 @@ struct ChatScreen: View {
         let chat = app.chat
         if files.count < asked {
             let n = asked - files.count
-            chat.notice = ChatModel.Notice(text: "Не удалось открыть \(n) \(Texts.plural(n, "файл", "файла", "файлов")). Если он в iCloud, "
-                                           + "сначала скачайте его в «Файлах» и попробуйте ещё раз.", howTo: true)
+            chat.notice = ChatModel.Notice(text: L("Не удалось открыть {0} {1}. Если он в iCloud, сначала скачайте его в «Файлах» и попробуйте ещё раз.", n, Texts.plural(n, "файл", "файла", "файлов")), howTo: true)
         }
         guard !files.isEmpty else { return }
         switch goal {
@@ -171,12 +170,12 @@ struct ChatScreen: View {
 }
 
 private struct TopBar: View {
-    var subtitle: String = "ИИ-проверка сердца"
+    var subtitle: String = L("ИИ-проверка сердца")
     let menu: () -> Void
     let new: () -> Void
     var body: some View {
         HStack {
-            IconButton(symbol: "line.3.horizontal", label: "Меню", action: menu)
+            IconButton(symbol: "line.3.horizontal", label: L("Меню"), action: menu)
             Spacer()
             VStack(spacing: 0) {
                 Text("Tyńda").font(Typo.serifItalic(20)).foregroundStyle(Palette.ink)
@@ -184,7 +183,7 @@ private struct TopBar: View {
                     .contentTransition(.opacity).animation(.easeInOut, value: subtitle)
             }
             Spacer()
-            IconButton(symbol: "square.and.pencil", label: "Новая проверка", action: new)
+            IconButton(symbol: "square.and.pencil", label: L("Новая проверка"), action: new)
         }
         .padding(.horizontal, 8).frame(height: 52)
     }
@@ -204,10 +203,10 @@ private struct Footer: View {
                     Image(systemName: n.offline ? "wifi.slash" : "exclamationmark.circle").font(.system(size: 18))
                     Text(n.text).font(Typo.sans(14)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if n.retry { Button("Повторить") { Task { await chat.retry() } }.font(Typo.sans(14, .semibold)) }
-                    if n.howTo { Button("Как записать") { router.howTo = true }.font(Typo.sans(14, .semibold)) }
+                    if n.retry { Button(L("Повторить")) { Task { await chat.retry() } }.font(Typo.sans(14, .semibold)) }
+                    if n.howTo { Button(L("Как записать")) { router.howTo = true }.font(Typo.sans(14, .semibold)) }
                     Button { chat.notice = nil } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).frame(width: 32, height: 32) }
-                        .accessibilityLabel("Закрыть")
+                        .accessibilityLabel(L("Закрыть"))
                 }
                 .foregroundStyle(n.offline ? Palette.paper : Color(hex: 0x7A3810))
                 .tint(n.offline ? Palette.paper : Palette.brand)
@@ -218,7 +217,7 @@ private struct Footer: View {
             }
             if !chat.picked.isEmpty, chat.openChoices != nil {
                 HStack {
-                    Button { Task { await chat.confirmPicked() } } label: { Label("Готово, дальше", systemImage: "chevron.right").labelStyle(TrailingIcon()) }
+                    Button { Task { await chat.confirmPicked() } } label: { Label(L("Готово, дальше"), systemImage: "chevron.right").labelStyle(TrailingIcon()) }
                         .buttonStyle(ChipStyle(on: true))
                     Spacer()
                 }
@@ -236,11 +235,11 @@ private struct Footer: View {
             if !chat.outbox.isEmpty { Outbox() }
             HStack(spacing: 4) {
                 // always here: recordings can be sent straight into the chat, the assistant asks whose they are and which point
-                IconButton(symbol: "paperclip", label: "Прикрепить записи", action: {
+                IconButton(symbol: "paperclip", label: L("Прикрепить записи"), action: {
                     typing.wrappedValue = false
                     router.pick(chat.activeRequest != nil ? .any : .chat)       // an open card is the obvious place for the files
                 })
-                TextField(!chat.outbox.isEmpty ? "Чьи записи, из какой точки…" : chat.activeRequest != nil ? "Вопрос о записи" : "Сообщение",
+                TextField(!chat.outbox.isEmpty ? L("Чьи записи, из какой точки…") : chat.activeRequest != nil ? L("Вопрос о записи") : L("Сообщение"),
                           text: $chat.draft, axis: .vertical)
                     .font(Typo.sans(16)).lineLimit(1...5).focused(typing)
                     .padding(.vertical, 10)
@@ -248,7 +247,7 @@ private struct Footer: View {
                     Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                         .frame(width: 40, height: 40).background(chat.canSend ? Palette.brand : Palette.ink4, in: Circle())
                 }
-                .disabled(!chat.canSend).accessibilityLabel("Отправить")
+                .disabled(!chat.canSend).accessibilityLabel(L("Отправить"))
             }
             .padding(6)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -261,11 +260,11 @@ private struct Footer: View {
     }
 
     private func suggestion(_ s: String) async {
-        if s == "Насколько это точно?" { router.path.append(.about); return }
-        if s == "Проверить ещё кого-то" {
+        if s == L("Насколько это точно?") { router.path.append(.about); return }
+        if s == L("Проверить ещё кого-то") {
             // one chat is one check of one person: another person starts a chat of their own
             await app.chat.startNew()
-            await app.chat.send("Хочу проверить другого человека")
+            await app.chat.send(L("Хочу проверить другого человека"))
             return
         }
         await app.chat.send(s)
@@ -289,7 +288,7 @@ private struct Outbox: View {
                         Button { app.chat.removeFromOutbox(f.id) } label: {
                             Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Palette.ink3).frame(width: 44, height: 44)
                         }
-                        .accessibilityLabel("Убрать \(f.name)")
+                        .accessibilityLabel(L("Убрать {0}", f.name))
                     }
                     .padding(.leading, 12)
                     .frame(maxWidth: 220)
@@ -335,7 +334,7 @@ struct MessageView: View {
         case .text where m.isMine:
             Mine(text: m.text ?? "")
         case .recordings:
-            Mine(text: m.text ?? "Записи отправлены", icon: "paperclip")
+            Mine(text: m.text ?? L("Записи отправлены"), icon: "paperclip")
         case .files:
             SentFilesView(text: m.text, files: m.sentFiles?.files ?? [])
         case .text:
@@ -438,7 +437,7 @@ private struct TypingRow: View {
             .padding(.vertical, 10)
             .onAppear { on = true }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(text ?? "Помощник пишет")
+            .accessibilityLabel(text ?? L("Помощник пишет"))
         }
     }
 }
@@ -450,18 +449,18 @@ struct ChoicesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if choices.multiple {
-                Text("Можно выбрать несколько, затем «Готово»").font(Typo.sans(12)).foregroundStyle(Palette.ink3)
+                Text(L("Можно выбрать несколько, затем «Готово»")).font(Typo.sans(12)).foregroundStyle(Palette.ink3)
             }
             FlowLayout(spacing: 8) {
                 ForEach(choices.options, id: \.self) { o in
                     let on = app.chat.picked.contains(o)
                     Button { Task { await app.chat.tap(o) } } label: {
                         HStack(spacing: 6) {
-                            if o == "Добавить" { Image(systemName: "plus").font(.system(size: 13, weight: .semibold)) }
+                            if o == L("Добавить") { Image(systemName: "plus").font(.system(size: 13, weight: .semibold)) }
                             Text(o)
                         }
                     }
-                    .buttonStyle(ChipStyle(on: on, dashed: o == "Добавить"))
+                    .buttonStyle(ChipStyle(on: on, dashed: o == L("Добавить")))
                     .sensoryFeedback(.selection, trigger: on)
                 }
             }
@@ -475,7 +474,7 @@ private struct PersonNote: View {
     var body: some View {
         HStack(spacing: 10) {
             Avatar(name: person.name, size: 28, relation: person.relation)
-            Text("В семье: \(person.name), \(person.age)").font(Typo.sans(14)).foregroundStyle(Palette.ink2)
+            Text(L("В семье: {0}, {1}", person.name, person.age)).font(Typo.sans(14)).foregroundStyle(Palette.ink2)
             ModelTag(person: person)
         }
         .padding(.vertical, 4)

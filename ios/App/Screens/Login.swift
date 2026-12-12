@@ -76,6 +76,7 @@ private struct Start: View {
             Backdrop()
             ScrollView {
                 VStack(spacing: 0) {
+                    HStack { Spacer(); LanguageSwitch() }.padding(.top, 8)
                     Spacer(minLength: 24)
                     VStack(spacing: 0) {
                         Logo(size: 64)
@@ -84,10 +85,10 @@ private struct Start: View {
                             .shadow(color: Palette.shadow.opacity(0.08), radius: 16, y: 8)
                             .onLongPressGesture(minimumDuration: 1) { sheet = .server }
                             .accessibilityAddTraits(.isButton)
-                            .accessibilityHint("Удерживайте, чтобы указать адрес сервера")
+                            .accessibilityHint(L("Удерживайте, чтобы указать адрес сервера"))
                             .padding(.bottom, 32)
                         Text("Tyńda").font(Typo.serifItalic(44)).tracking(-1).foregroundStyle(Palette.ink)
-                        Text("Проверка сердца по записи стетоскопа. Слушают обученные модели, расспрашивает и подсказывает, что делать, ИИ-помощник.")
+                        Text(L("Проверка сердца по записи стетоскопа. Слушают обученные модели, расспрашивает и подсказывает, что делать, ИИ-помощник."))
                             .font(Typo.sans(17)).foregroundStyle(Palette.ink2).multilineTextAlignment(.center)
                             .frame(maxWidth: 320).padding(.top, 12)
                         PulseLine().frame(width: 220, height: 40).padding(.top, 32)
@@ -104,8 +105,8 @@ private struct Start: View {
                                 Text(Legal.consentLine).font(Typo.sans(14)).foregroundStyle(Palette.ink2).multilineTextAlignment(.leading)
                             }
                             HStack(spacing: 20) {             // outside the box's button: a button inside a button never gets the tap
-                                Button("Условия") { sheet = .terms }
-                                Button("Обработка данных") { sheet = .privacy }
+                                Button(L("Условия")) { sheet = .terms }
+                                Button(L("Обработка данных")) { sheet = .privacy }
                             }
                             .font(Typo.sans(14, .semibold)).foregroundStyle(Palette.brand).buttonStyle(.plain)
                             .frame(minHeight: 32).padding(.leading, 36)
@@ -116,29 +117,29 @@ private struct Start: View {
                             Button { Task { await login.mock() } } label: {
                                 HStack(spacing: 10) {
                                     if busy { ProgressView().tint(.white) } else { Image(systemName: "arrow.right.circle.fill") }
-                                    Text("Войти")
+                                    Text(L("Войти"))
                                 }
                             }
                             .buttonStyle(FilledButton(color: Palette.brand))
                             .disabled(busy || !consent)
                             .opacity(consent ? 1 : 0.5)
-                            Text(consent ? "Тестовый вход: номер подставит сервер, WhatsApp не нужен." : "Отметьте согласие, чтобы войти.")
+                            Text(consent ? L("Тестовый вход: номер подставит сервер, WhatsApp не нужен.") : L("Отметьте согласие, чтобы войти."))
                                 .font(Typo.small).foregroundStyle(Palette.ink3).multilineTextAlignment(.center)
                         } else {
                             Button(action: whatsapp) {
                                 HStack(spacing: 10) {
                                     if busy { ProgressView().tint(.white) } else { Image(systemName: "message.fill") }
-                                    Text("Войти через WhatsApp")
+                                    Text(L("Войти через WhatsApp"))
                                 }
                             }
                             .buttonStyle(FilledButton(color: Palette.wa))
                             .disabled(busy || !consent || options?.whatsapp != true)
                             .opacity(consent && options?.whatsapp == true ? 1 : 0.5)
-                            Text(consent ? "Откроется WhatsApp с готовым сообщением. Просто отправьте его." : "Отметьте согласие, чтобы войти.")
+                            Text(consent ? L("Откроется WhatsApp с готовым сообщением. Просто отправьте его.") : L("Отметьте согласие, чтобы войти."))
                                 .font(Typo.small).foregroundStyle(Palette.ink3).multilineTextAlignment(.center)
                         }
                         if options?.demo == true {
-                            Button("Войти по демо-коду") { sheet = .demo }
+                            Button(L("Войти по демо-коду")) { sheet = .demo }
                                 .font(Typo.sans(15, .medium)).foregroundStyle(consent ? Palette.ink2 : Palette.ink3)
                                 .frame(minHeight: 44).disabled(!consent)
                         }
@@ -165,17 +166,17 @@ private struct ReachBanner: View {
         case .unknown, .checking:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Подключаемся к серверу…").font(Typo.small).foregroundStyle(Palette.ink3)
+                Text(L("Подключаемся к серверу…")).font(Typo.small).foregroundStyle(Palette.ink3)
             }
             .frame(minHeight: 32)
         case .unreachable(let text):
             VStack(alignment: .leading, spacing: 8) {
-                Label("Нет связи с сервером", systemImage: "wifi.slash").font(Typo.sans(15, .semibold)).foregroundStyle(Palette.ink)
+                Label(L("Нет связи с сервером"), systemImage: "wifi.slash").font(Typo.sans(15, .semibold)).foregroundStyle(Palette.ink)
                 Text(text).font(Typo.sans(13)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
                 Text(ServerURL.label(ServerAddress.current)).font(Typo.mono(12)).foregroundStyle(Palette.ink3)
                 HStack(spacing: 8) {
-                    Button("Повторить") { Task { await login.checkServer() } }.buttonStyle(GhostButton())
-                    Button("Адрес сервера", action: server).buttonStyle(GhostButton())
+                    Button(L("Повторить")) { Task { await login.checkServer() } }.buttonStyle(GhostButton())
+                    Button(L("Адрес сервера"), action: server).buttonStyle(GhostButton())
                 }
                 .padding(.top, 4)
             }
@@ -186,8 +187,8 @@ private struct ReachBanner: View {
             .transition(.opacity.combined(with: .move(edge: .bottom)))
         case .ok(let o):
             if !o.whatsapp && !o.isMock {
-                Label(o.demo ? "Вход через WhatsApp сейчас недоступен. Можно войти по демо-коду."
-                             : "Вход через WhatsApp сейчас недоступен. Попробуйте через несколько минут.", systemImage: "clock")
+                Label(o.demo ? L("Вход через WhatsApp сейчас недоступен. Можно войти по демо-коду.")
+                             : L("Вход через WhatsApp сейчас недоступен. Попробуйте через несколько минут."), systemImage: "clock")
                     .font(Typo.sans(13)).foregroundStyle(Palette.ink2).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.paper2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -228,23 +229,23 @@ private struct Waiting: View {
                 Logo(size: 44).frame(width: 80, height: 80)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(.bottom, 24)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Подтверждаем номер").font(Typo.serif(22))
-                    Text("Отправьте сообщение в WhatsApp, мы его сразу увидим.").font(Typo.small).foregroundStyle(Palette.ink3)
+                    Text(L("Подтверждаем номер")).font(Typo.serif(22))
+                    Text(L("Отправьте сообщение в WhatsApp, мы его сразу увидим.")).font(Typo.small).foregroundStyle(Palette.ink3)
                     VStack(spacing: 0) {
-                        Step(state: .done, number: 1, text: "WhatsApp открыт")
+                        Step(state: .done, number: 1, text: L("WhatsApp открыт"))
                         Divider1()
-                        Step(state: .now, number: 2, text: "Ждём ваше сообщение…")
+                        Step(state: .now, number: 2, text: L("Ждём ваше сообщение…"))
                         Divider1()
-                        Step(state: .later, number: 3, text: "Вход в приложение")
+                        Step(state: .later, number: 3, text: L("Вход в приложение"))
                     }
                     .padding(.top, 12)
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         let left = login.secondsLeft
-                        Label("Код \(login.code ?? "") · \(left / 60):\(String(format: "%02d", left % 60))", systemImage: "lock.fill")
+                        Label(L("Код {0} · {1}:{2}", login.code ?? "", left / 60, String(format: "%02d", left % 60)), systemImage: "lock.fill")
                             .font(Typo.mono(14)).padding(.horizontal, 12).padding(.vertical, 6)
                             .background(Palette.paper2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .padding(.top, 12)
-                            .accessibilityLabel("Код \(login.code ?? ""), осталось \(left) секунд")
+                            .accessibilityLabel(L("Код {0}, осталось {1} секунд", login.code ?? "", left))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,8 +256,8 @@ private struct Waiting: View {
                         UIPasteboard.general.string = s.text
                         copied = true
                     } label: {
-                        Text(copied ? "Скопировано. Отправьте этот текст на +\(s.number)"
-                                    : "Не открылся WhatsApp? Скопируйте сообщение и отправьте его на +\(s.number)")
+                        Text(copied ? L("Скопировано. Отправьте этот текст на +{0}", s.number)
+                                    : L("Не открылся WhatsApp? Скопируйте сообщение и отправьте его на +{0}", s.number))
                             .font(Typo.small).foregroundStyle(Palette.ink3).multilineTextAlignment(.center)
                     }
                     .buttonStyle(.plain).padding(.top, 16)
@@ -264,10 +265,10 @@ private struct Waiting: View {
                 }
                 Spacer()
                 Button { if let url = login.link { openURL(url) } } label: {
-                    HStack(spacing: 10) { Image(systemName: "message.fill"); Text("Открыть WhatsApp ещё раз") }
+                    HStack(spacing: 10) { Image(systemName: "message.fill"); Text(L("Открыть WhatsApp ещё раз")) }
                 }
                 .buttonStyle(FilledButton(color: Palette.wa))
-                Button("Отмена") { login.cancel() }.font(Typo.small).foregroundStyle(Palette.ink3).frame(minHeight: 44).padding(.top, 8)
+                Button(L("Отмена")) { login.cancel() }.font(Typo.small).foregroundStyle(Palette.ink3).frame(minHeight: 44).padding(.top, 8)
             }
             .padding(.horizontal, 32).padding(.bottom, 16)
         }
@@ -315,7 +316,7 @@ private struct Confirmed: View {
                 .frame(width: 96, height: 96).background(Palette.ok, in: Circle())
                 .background(Circle().fill(Palette.ok.opacity(0.1)).padding(-12)).background(Circle().fill(Palette.ok.opacity(0.05)).padding(-28))
                 .scaleEffect(pop ? 1 : 0.4).opacity(pop ? 1 : 0)
-            Text("Номер подтверждён").font(Typo.serif(30)).padding(.top, 48)
+            Text(L("Номер подтверждён")).font(Typo.serif(30)).padding(.top, 48)
             Text(Texts.maskedPhone(phone)).font(Typo.mono(14)).foregroundStyle(Palette.ink3).padding(.top, 4)
             Spacer()
         }
@@ -331,15 +332,15 @@ private struct DemoSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Вход по демо-коду").font(Typo.serif(24))
-            Text("Для показа и проверки приложения без WhatsApp. Код задаётся на сервере.").font(Typo.small).foregroundStyle(Palette.ink3)
-            TextField("Код", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).font(Typo.mono(20)).focused($focused)
+            Text(L("Вход по демо-коду")).font(Typo.serif(24))
+            Text(L("Для показа и проверки приложения без WhatsApp. Код задаётся на сервере.")).font(Typo.small).foregroundStyle(Palette.ink3)
+            TextField(L("Код"), text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).font(Typo.mono(20)).focused($focused)
                 .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.ink4))
             if case .failed(let t) = app.login.phase { Text(t).font(Typo.small).foregroundStyle(Palette.urgent) }
             Button { Task { await app.login.demo(code: code) } } label: {
                 HStack(spacing: 8) {
                     if app.login.phase == .starting { ProgressView().tint(Palette.paper) }
-                    Text("Войти")
+                    Text(L("Войти"))
                 }
             }
             .buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper, height: 52))
@@ -363,29 +364,29 @@ struct ServerSheet: View {
     var body: some View {
         let url = ServerURL.normalize(text)
         VStack(alignment: .leading, spacing: 14) {
-            Text("Адрес сервера").font(Typo.serif(24))
-            Text("Компьютер с сервером Tyńda в этой же сети Wi-Fi, например 192.168.1.5. Порт 8000 добавится сам.")
+            Text(L("Адрес сервера")).font(Typo.serif(24))
+            Text(L("Компьютер с сервером Tyńda в этой же сети Wi-Fi, например 192.168.1.5. Порт 8000 добавится сам."))
                 .font(Typo.small).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
             TextField(ServerURL.label(ServerAddress.builtIn), text: $text)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL).font(Typo.mono(17))
                 .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.ink4))
                 .onChange(of: text) { _, _ in problem = nil }
             if let url, !text.isEmpty {
-                Text("Будет: \(url.absoluteString)").font(Typo.mono(12)).foregroundStyle(Palette.ink3)
+                Text(L("Будет: {0}", url.absoluteString)).font(Typo.mono(12)).foregroundStyle(Palette.ink3)
             } else if !text.isEmpty {
-                Text("Это не похоже на адрес.").font(Typo.small).foregroundStyle(Palette.signs)
+                Text(L("Это не похоже на адрес.")).font(Typo.small).foregroundStyle(Palette.signs)
             }
             if let problem { Text(problem).font(Typo.small).foregroundStyle(Palette.urgent).fixedSize(horizontal: false, vertical: true) }
             Button { Task { await save(text.isEmpty ? ServerAddress.builtIn : url) } } label: {
                 HStack(spacing: 8) {
                     if checking { ProgressView().tint(Palette.paper) }
-                    Text(checking ? "Проверяем…" : "Проверить и сохранить")
+                    Text(checking ? L("Проверяем…") : L("Проверить и сохранить"))
                 }
             }
             .buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper, height: 52))
             .disabled(checking || (!text.isEmpty && url == nil))
             if ServerAddress.isCustom {
-                Button("Вернуть адрес из сборки (\(ServerURL.label(ServerAddress.builtIn)))") { ServerAddress.set(nil); saved(); dismiss() }
+                Button(L("Вернуть адрес из сборки ({0})", ServerURL.label(ServerAddress.builtIn))) { ServerAddress.set(nil); saved(); dismiss() }
                     .font(Typo.small).foregroundStyle(Palette.ink3).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
@@ -413,8 +414,8 @@ struct LockView: View {
             Palette.paper.ignoresSafeArea()
             VStack(spacing: 24) {
                 Logo(size: 64)
-                Text("Tyńda заблокирован").font(Typo.serif(24))
-                Button { Task { await lock.unlock() } } label: { Label("Открыть по Face ID", systemImage: "faceid") }
+                Text(L("Tyńda заблокирован")).font(Typo.serif(24))
+                Button { Task { await lock.unlock() } } label: { Label(L("Открыть по Face ID"), systemImage: "faceid") }
                     .buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper, height: 52)).padding(.horizontal, 48)
             }
         }

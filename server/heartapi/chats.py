@@ -17,6 +17,7 @@ from cardio.config import SAMPLE_RATE
 
 from .analysis import MAX_BYTES, MAX_FILES, Refusal, overall, parse_list
 from . import clinical
+from .i18n import lang, t
 from .assistant import Item, Turn, files_message, results_message, today_message, urgent_codes
 from .auth import current_user, db, user_out
 from .db import Chat, Message, Person, Result, User, audit, now
@@ -140,7 +141,7 @@ def visible(m: Message) -> bool:
 
 
 def chat_out(c: Chat) -> dict:
-    return {"id": c.id, "title": c.title or "Новая проверка", "person": c.person.name if c.person else None, "verdict": c.verdict,
+    return {"id": c.id, "title": c.title or t("Новая проверка"), "person": c.person.name if c.person else None, "verdict": c.verdict,
             "pending": c.pending, "created_at": c.created_at, "updated_at": c.updated_at}
 
 
@@ -186,13 +187,13 @@ def new_chat(request: Request, user: User = Depends(current_user)):
             c = Chat(user_id=user.id)
             s.add(c)
             s.flush()
-            s.add(Message(chat_id=c.id, role="assistant", kind="text", text=GREETING))      # the model sees it through its instructions
+            s.add(Message(chat_id=c.id, role="assistant", kind="text", text=t(GREETING)))   # the model sees it through its instructions
             s.flush()
         else:
-            # a chat kept empty since an earlier version greets with today's words (it once still said "Я Auscult")
+            # a chat kept empty greets with today's words in today's language (it once still said "Я Auscult")
             for m in c.messages:
-                if m.role == "assistant" and m.kind == "text" and not m.llm and m.text != GREETING:
-                    m.text = GREETING
+                if m.role == "assistant" and m.kind == "text" and not m.llm and m.text != t(GREETING):
+                    m.text = t(GREETING)
             c.updated_at = now()
         return {**chat_out(c), "messages": [message_out(m) for m in c.messages]}
 
@@ -367,8 +368,8 @@ def told_about(c: Chat, person_id: str) -> dict:
 
 def name_after(c: Chat, p: Person) -> None:
     """A chat is named after the one it checks, not after the first words typed in it."""
-    if c.person_id != p.id or not c.title or c.title.startswith("Проверка по записям"):
-        c.title = f"{p.name}: проверка"
+    if c.person_id != p.id or not c.title or c.title in (t("Проверка по записям"), "Проверка по записям", "Жазбалар бойынша тексеру"):
+        c.title = t("{name}: проверка", name=p.name)
 
 
 def open_request(s, chat_id: str, p: Person, symptoms: list[str]) -> dict:
@@ -383,7 +384,7 @@ def open_request(s, chat_id: str, p: Person, symptoms: list[str]) -> dict:
 
 def brief(a: Analysis) -> dict:
     """The result as the assistant gets it: verdicts, not raw scores."""
-    out = {"verdict": overall(a), "model": "детская" if a.branch.value == "child" else "взрослая", "reliability": a.reliability.value,
+    out = {"verdict": overall(a), "model": t("детская") if a.branch.value == "child" else t("взрослая"), "reliability": a.reliability.value,
            "urgent_symptoms": [s.value for s in a.urgent_reasons],
            "recordings": [{"site": r.site.value if r.site else None, "used": r.used, "quality": [q.value for q in r.quality]} for r in a.recordings]}
     if a.child:
@@ -423,7 +424,7 @@ async def run_turn(request: Request, user: User, chat_id: str, new: list[dict], 
         rows = list(c.messages)
         history = conversation(rows)[:-len(new)] if new else conversation(rows)
     if st.assistant is None or not enabled:
-        text = fallback or "ИИ-помощник сейчас отключён. Проверку можно начать кнопкой «Новая проверка» в меню."
+        text = fallback or t("ИИ-помощник сейчас отключён. Проверку можно начать кнопкой «Новая проверка» в меню.")
         turn = Turn([{"role": "assistant", "content": [{"type": "text", "text": text}]}], [Item("text", text)])
     else:
         turn = await st.assistant.turn(history, new, ChatTools(request, user, chat_id))
@@ -445,7 +446,9 @@ async def run_turn(request: Request, user: User, chat_id: str, new: list[dict], 
 
 
 def opening(user: User) -> dict:
-    return {"role": "system", "content": today_message() + (f" The account owner's name: {user.name}." if user.name else "")}
+    language = "Kazakh" if lang() == "kk" else "Russian"
+    return {"role": "system", "content": today_message() + (f" The account owner's name: {user.name}." if user.name else "")
+            + f" The app's interface language is {language}: write in it until the person writes; then in the language they write in."}
 
 
 @router.post("/chats/{chat_id}/messages")
@@ -480,7 +483,7 @@ async def check(chat_id: str, body: Check, request: Request, user: User = Depend
         if m["branch"] is None:
             raise Refusal(422, "age_not_supported", "До 3 месяцев анализ не проводится: у новорождённых другие правила обследования.")
         first = not any(x.llm for x in c.messages)
-        said = f"Хочу проверить: {p.name}." + (f" Симптомы: {', '.join(symptoms)}." if symptoms else " Симптомов нет.")
+        said = t("Хочу проверить: {name}.", name=p.name) + (t(" Симптомы: {list}.", list=", ".join(symptoms)) if symptoms else t(" Симптомов нет."))
         rows = [Message(chat_id=c.id, role="user", kind="text", text=said)]
         if urgent:
             if not c.urgent_shown:
@@ -497,8 +500,8 @@ async def check(chat_id: str, body: Check, request: Request, user: User = Depend
         s.add_all(rows)
         s.flush()
         out = [message_out(m) for m in rows]
-    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=FALLBACK_EXPLAIN["urgent"] if urgent else
-                                             "Прикрепите записи стетоскопа: лучше все четыре точки, по 20–30 секунд в тишине. Хватит и одной.")}
+    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=t(FALLBACK_EXPLAIN["urgent"]) if urgent else
+                                             t("Прикрепите записи стетоскопа: лучше все четыре точки, по 20–30 секунд в тишине. Хватит и одной."))}
 
 
 SITE_ALIASES = {"AV": "AV", "PV": "PV", "TV": "TV", "MV": "MV", "RUSB": "AV", "LUSB": "PV", "LLSB": "TV", "APEX": "MV"}
@@ -520,13 +523,13 @@ def upload_dir(request: Request, chat_id: str):
 def describe(data: bytes) -> dict:
     """What can be said about a file before the analysis: length, rate, or why it will not do."""
     if len(data) > MAX_BYTES:
-        return {"seconds": None, "problem": "файл больше 12 МБ"}
+        return {"seconds": None, "problem": t("файл больше 12 МБ")}
     try:
         info = sf.info(io.BytesIO(data))
     except Exception:
-        return {"seconds": None, "problem": "это не WAV и не FLAC"}
-    problem = ("частота записи ниже 2000 Гц" if info.samplerate < 2000 else "короче 5 секунд" if info.duration < 5
-               else "длиннее 2 минут" if info.duration > 120 else None)
+        return {"seconds": None, "problem": t("это не WAV и не FLAC")}
+    problem = (t("частота записи ниже 2000 Гц") if info.samplerate < 2000 else t("короче 5 секунд") if info.duration < 5
+               else t("длиннее 2 минут") if info.duration > 120 else None)
     return {"seconds": round(info.duration, 1), "problem": problem}
 
 
@@ -545,7 +548,7 @@ async def analyse_and_store(request: Request, user: User, chat_id: str, person_i
         said = sorted(set(symptoms) | set(told.get("symptoms", [])))
         anamnesis = {"symptoms": said, "risk_factors": told.get("risk_factors", []), "summary": told.get("summary", "")}
     if len(data) > MAX_FILES:
-        raise Refusal(422, "file_count", f"Нужно от 1 до {MAX_FILES} записей.")
+        raise Refusal(422, "file_count", t("Нужно от 1 до {n} записей.", n=MAX_FILES))
     outcome = await st.analyzer.run(months, data, sites, [Symptom(x) for x in said])
     a = outcome.analysis
     verdict = overall(a)
@@ -582,7 +585,7 @@ async def send_files(chat_id: str, request: Request, files: list[UploadFile] = F
     """Recordings sent straight into the chat with the paperclip. They wait in the chat; Claude finds out whose they are and which
     point each is, then analyses them with analyze_files."""
     if not 1 <= len(files) <= MAX_FILES:
-        raise Refusal(422, "file_count", f"Можно отправить от 1 до {MAX_FILES} записей за раз.")
+        raise Refusal(422, "file_count", t("Можно отправить от 1 до {n} записей за раз.", n=MAX_FILES))
     folder = upload_dir(request, chat_id)
     with db(request).session() as s:
         c = own_chat(s, user, chat_id)
@@ -590,13 +593,13 @@ async def send_files(chat_id: str, request: Request, files: list[UploadFile] = F
     sent = []
     for f in files:
         data = await f.read(MAX_BYTES + 1)
-        name = (f.filename or "запись")[:80]
+        name = (f.filename or t("запись"))[:80]
         meta = {"file_id": uuid.uuid4().hex[:12], "name": name, **describe(data), "point": guess_site(name)}
         if meta["problem"] is None:
             folder.mkdir(parents=True, exist_ok=True)
             (folder / meta["file_id"]).write_bytes(data)
         sent.append(meta)
-    said = text.strip()[:2000] or "Отправляю записи стетоскопа."
+    said = text.strip()[:2000] or t("Отправляю записи стетоскопа.")
     note = files_message(sent)
     new = [{"role": "user", "content": said}, {"role": "system", "content": (opening(user)["content"] + "\n" if first else "") + note}]
     with db(request).session() as s:
@@ -604,7 +607,7 @@ async def send_files(chat_id: str, request: Request, files: list[UploadFile] = F
         mine = Message(chat_id=c.id, role="user", kind="files", text=text.strip()[:2000] or None, data={"files": sent}, llm=new)
         s.add(mine)
         if not c.title:
-            c.title = "Проверка по записям"
+            c.title = t("Проверка по записям")
         c.updated_at = now()
         s.flush()
         out = message_out(mine)
@@ -626,13 +629,13 @@ async def recordings(chat_id: str, request: Request, files: list[UploadFile] = F
         person_id, symptoms = c.pending["person_id"], list(c.pending["symptoms"])
     site_values = parse_list(sites, Site, "sites")
     if len(files) > MAX_FILES:
-        raise Refusal(422, "file_count", f"Нужно от 1 до {MAX_FILES} записей.")
+        raise Refusal(422, "file_count", t("Нужно от 1 до {n} записей.", n=MAX_FILES))
     data = [await f.read(MAX_BYTES + 1) for f in files]
     done = await analyse_and_store(request, user, chat_id, person_id, data, site_values, symptoms)
     a, verdict = done["analysis"], done["verdict"]
     with st.db.session() as s:
         c = own_chat(s, user, chat_id)
-        said = "Отправлены записи: " + (", ".join(SITE_NAMES[x.value] for x in site_values) if site_values else str(len(files)))
+        said = t("Отправлены записи: {list}", list=", ".join(t(SITE_NAMES[x.value]) for x in site_values) if site_values else str(len(files)))
         new = [{"role": "user", "content": said}, {"role": "system", "content": results_message(done["for_claude"])}]
         rows = [Message(chat_id=c.id, role="user", kind="recordings", text=said,
                         data={"files": [{"site": rec.site.value if rec.site else None, "duration_s": rec.duration_s,
@@ -645,7 +648,7 @@ async def recordings(chat_id: str, request: Request, files: list[UploadFile] = F
         out = [message_out(m) for m in rows]
     if explain == "later":
         return {"messages": out, "explain": True}
-    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=FALLBACK_EXPLAIN[verdict])}
+    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=t(FALLBACK_EXPLAIN[verdict]))}
 
 
 @router.post("/chats/{chat_id}/explain")
@@ -666,7 +669,7 @@ async def explain_result(chat_id: str, request: Request, user: User = Depends(cu
             rows = [m for m in own_chat(s, user, chat_id).messages if m.llm]
             if rows[-1].id != last_id:
                 return {"messages": []}
-        return {"messages": await run_turn(request, user, chat_id, new, fallback=FALLBACK_EXPLAIN[verdict])}
+        return {"messages": await run_turn(request, user, chat_id, new, fallback=t(FALLBACK_EXPLAIN[verdict]))}
 
 
 # ---------- results

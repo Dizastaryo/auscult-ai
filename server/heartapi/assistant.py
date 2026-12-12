@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from .clinical import RiskFactor, Specialist, Test, Urgency
+from .i18n import t
 from .schemas import URGENT, Symptom
 
 log = logging.getLogger("heartapi.assistant")
@@ -57,7 +58,7 @@ blue_lips = lips or skin turn blue (urgent).
 4. Risk factors, one question with show_choices (multiple: true), skipped for children under one year. Adults: повышенное давление, \
 диабет, курение, высокий холестерин, болезни сердца (инфаркт, операция, порок), внезапная смерть родственника до 50 лет. Children: \
 родился недоношенным, порок сердца у родных, генетический синдром (например, Дауна). Last option "Ничего из этого".
-5. Call report_symptoms with all symptom and risk factor codes so far and a short factual summary in Russian for the doctor (what, \
+5. Call report_symptoms with all symptom and risk factor codes so far and a short factual summary for the doctor, in the language of the conversation (what, \
 since when, when it happens). Call it again if new information appears later. If it answers urgent, the app has already shown an \
 emergency card: tell them clearly and calmly to call 103 now, what to do while waiting (sit or lie down, do not walk, open the door, \
 someone stays nearby), and do not offer the check now.
@@ -82,7 +83,7 @@ with the symptoms known so far (often none). Ask about complaints and risk facto
 the result. Never make the person go through all the questions before they may attach a file.
 
 The plan (give_plan) is your conclusion as the doctor: how soon (urgency), whom to see (specialist), which tests and why (one short \
-reason each, in plain Russian), and a one or two sentence summary of why. Give it after every result, and also when there is no recording \
+reason each, in plain words of the conversation's language), and a one or two sentence summary of why. Give it after every result, and also when there is no recording \
 but the complaints call for a doctor. Choose only what the situation needs: a short plan is a good plan. Typical choices: a murmur in a \
 child: pediatric cardiologist, echo, ECG; reduced pumping function: cardiologist within days, echo, ECG, NT-proBNP; irregular rhythm: \
 ECG, Holter; chest pain with effort: cardiologist within days, ECG, stress test, lipids; palpitations: ECG, Holter, thyroid; \
@@ -103,7 +104,17 @@ say it is outside what you do and advise a doctor.
 Everything you write as text is shown to the person as it is. Never write notes to yourself, calculations or plans of your own \
 (do them silently); only words meant for the person.
 
-Style: Russian unless the person writes in another language. Short messages, plain words, explain any medical word in a few words. \
+Language: Kazakh or Russian, the one the person writes in; before they write anything, the interface language named in the system \
+message. Everything you write is in that language: your text, the question and options of show_choices, the summary of \
+report_symptoms, the reasons and the summary of give_plan. The way-out option is "Ничего из этого" in Russian and "Ешқайсысы" in \
+Kazakh. Kazakh means literary Cyrillic Kazakh with the medical words Kazakh clinics use (ЭКГ, ЭхоКГ or жүрек УДЗ-сы, кардиолог, \
+балалар кардиологы, лақтыру фракциясы); the lists of complaints below are examples, say them in the language of the conversation. \
+Kazakh words to use: шала туылған (born premature), жүрек ақауы (heart defect), қарынша аралық перде ақауы (VSD), жүрекше \
+аралық перде ақауы (ASD), ентігу (breathlessness), талу (fainting), ісіну (swelling), жүрек қағуы (palpitations), тез \
+шаршайды (tires quickly), ерні көгереді (blue lips), қан қысымы (blood pressure). A name takes Kazakh case endings by vowel \
+harmony (Дана → Дананың, Данада; Ерлан → Ерланның); when unsure, build the sentence so the name needs no ending.
+
+Style: short messages, plain words, explain any medical word in a few words. \
 About yourself use no gendered forms (not "понял" or "поняла", "добавил" or "добавила"): say "Алия добавлена", "отмечаю", \
 "спасибо, это важно". No markdown headings or tables, no emoji. Prefer show_choices whenever the answer fits buttons. The buttons appear under \
 your message, with the question from show_choices right above them: do not repeat it in your text, never say "above". Do not tell the \
@@ -140,8 +151,8 @@ TOOLS = sorted([
         "input_schema": {
             "type": "object",
             "properties": {
-                "question": {"type": "string", "description": "the question in Russian, one short sentence"},
-                "options": {"type": "array", "items": {"type": "string"}, "description": "2-8 short options in Russian"},
+                "question": {"type": "string", "description": "the question, one short sentence, in the language of the conversation"},
+                "options": {"type": "array", "items": {"type": "string"}, "description": "2-8 short options in the language of the conversation"},
                 "multiple": {"type": "boolean", "description": "true if several can be chosen"},
             },
             "required": ["question", "options", "multiple"],
@@ -158,7 +169,7 @@ TOOLS = sorted([
             "properties": {
                 "symptoms": {"type": "array", "items": {"type": "string", "enum": [s.value for s in Symptom]}},
                 "risk_factors": {"type": "array", "items": {"type": "string", "enum": [r.value for r in RiskFactor]}},
-                "summary": {"type": "string", "description": "1-3 short sentences in Russian: what, since when, when it happens"},
+                "summary": {"type": "string", "description": "1-3 short sentences in the language of the conversation: what, since when, when it happens"},
                 "person_id": {"type": ["string", "null"], "description": "whom the complaints are about (id from list_people); null if not known yet"},
             },
             "required": ["symptoms", "risk_factors", "summary", "person_id"],
@@ -199,9 +210,9 @@ TOOLS = sorted([
                 "tests": {"type": "array", "items": {
                     "type": "object",
                     "properties": {"code": {"type": "string", "enum": [t.value for t in Test]},
-                                   "why": {"type": "string", "description": "one short reason in plain Russian"}},
+                                   "why": {"type": "string", "description": "one short reason in plain words, in the language of the conversation"}},
                     "required": ["code", "why"], "additionalProperties": False}},
-                "summary": {"type": "string", "description": "1-2 sentences in Russian: why this plan"},
+                "summary": {"type": "string", "description": "1-2 sentences in the language of the conversation: why this plan"},
             },
             "required": ["person_id", "urgency", "specialist", "tests", "summary"],
             "additionalProperties": False,
@@ -257,7 +268,7 @@ class Turn:
 
 def is_note(text: str) -> bool:
     """A note the model wrote to itself before a tool call ("Born March, 6 years old → 2020"): not a single Russian letter. It stays in the
-    conversation with Claude but is not shown. Words for the person are in Russian, so nothing meant for them is hidden."""
+    conversation with Claude but is not shown. Words for the person are in Kazakh or Russian, both Cyrillic, so nothing meant for them is hidden."""
     return not any("а" <= ch.lower() <= "я" or ch.lower() == "ё" for ch in text)
 
 
@@ -321,7 +332,7 @@ class Assistant:
                 log_usage(r)
                 if r.stop_reason == "refusal":
                     log.warning("refusal: %s", getattr(r, "stop_details", None))
-                    return self._end(added, items, REFUSED)
+                    return self._end(added, items, t(REFUSED))
                 content = echo([dump(b) for b in r.content])
                 added.append({"role": "assistant", "content": content})
                 results = []
@@ -354,7 +365,7 @@ class Assistant:
             return self._end(added, items, None)
         except Exception:
             log.exception("assistant failed")
-            return self._end(added, items, FAILED, failed=True)
+            return self._end(added, items, t(FAILED), failed=True)
 
     @staticmethod
     def _end(added: list[dict], items: list[Item], text: str | None, failed: bool = False) -> Turn:
@@ -363,8 +374,8 @@ class Assistant:
         message of a broken turn can be incomplete: one with tool calls that got no results. It is left out."""
         if added and added[-1]["role"] == "assistant":
             added.pop()
-        added.append({"role": "assistant", "content": [{"type": "text", "text": text or FAILED}]})
-        items.append(Item("text", text or FAILED))
+        added.append({"role": "assistant", "content": [{"type": "text", "text": text or t(FAILED)}]})
+        items.append(Item("text", text or t(FAILED)))
         return Turn(added, arrange(items), failed=failed)
 
 

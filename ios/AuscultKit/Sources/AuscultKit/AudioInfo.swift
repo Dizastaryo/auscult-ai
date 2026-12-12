@@ -9,22 +9,22 @@ public struct AudioInfo: Equatable, Sendable {
 
         public var text: String {
             switch self {
-            case .notAudio: return "Это не WAV и не FLAC. Сохраните запись в одном из этих форматов."
-            case .tooShort: return "Запись короче 5 секунд. Нужно 20–30 секунд."
-            case .tooLong: return "Запись длиннее 2 минут. Обрежьте её до 20–30 секунд."
-            case .lowRate: return "Частота записи ниже 2000 Гц: модель её не услышит."
-            case .tooLarge: return "Файл больше 12 МБ."
+            case .notAudio: return L("Это не WAV и не FLAC. Сохраните запись в одном из этих форматов.")
+            case .tooShort: return L("Запись короче 5 секунд. Нужно 20–30 секунд.")
+            case .tooLong: return L("Запись длиннее 2 минут. Обрежьте её до 20–30 секунд.")
+            case .lowRate: return L("Частота записи ниже 2000 Гц: модель её не услышит.")
+            case .tooLarge: return L("Файл больше 12 МБ.")
             }
         }
 
         /// Short label for the list of points.
         public var label: String {
             switch self {
-            case .notAudio: return "не аудио"
-            case .tooShort: return "короткая"
-            case .tooLong: return "длинная"
-            case .lowRate: return "низкая частота"
-            case .tooLarge: return "большой файл"
+            case .notAudio: return L("не аудио")
+            case .tooShort: return L("короткая")
+            case .tooLong: return L("длинная")
+            case .lowRate: return L("низкая частота")
+            case .tooLarge: return L("большой файл")
             }
         }
     }

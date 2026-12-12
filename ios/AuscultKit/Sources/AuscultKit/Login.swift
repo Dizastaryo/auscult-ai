@@ -63,7 +63,7 @@ public final class LoginModel {
         } catch let e as APIError where e != .offline {
             reach = .unreachable(e.message)
         } catch {
-            reach = .unreachable("Сервер не отвечает. Проверьте, что телефон в той же сети Wi-Fi, что и сервер, и что адрес верный.")
+            reach = .unreachable(L("Сервер не отвечает. Проверьте, что телефон в той же сети Wi-Fi, что и сервер, и что адрес верный."))
         }
     }
 
@@ -115,13 +115,13 @@ public final class LoginModel {
                         onSignedIn(user)
                         return
                     }
-                    phase = .failed("Вход подтверждён, но сессия не получена. Начните заново.")
+                    phase = .failed(L("Вход подтверждён, но сессия не получена. Начните заново."))
                 case "pending":
-                    if secondsLeft == 0 { phase = .failed("Время вышло: код действует 2 минуты. Начните заново.") }
+                    if secondsLeft == 0 { phase = .failed(L("Время вышло: код действует 2 минуты. Начните заново.")) }
                 case "blocked":
-                    phase = .failed("Вход с этого номера закрыт. Напишите в поддержку.")
+                    phase = .failed(L("Вход с этого номера закрыт. Напишите в поддержку."))
                 default:                                      // expired, used
-                    phase = .failed("Время вышло: код действует 2 минуты. Начните заново.")
+                    phase = .failed(L("Время вышло: код действует 2 минуты. Начните заново."))
                 }
             } catch let e as APIError where e.code != "offline" {
                 phase = .failed(e.message)
@@ -146,13 +146,13 @@ public final class LoginModel {
         phase = .starting
         do {
             let r = try await api.mockLogin()
-            guard let token = r.token, let user = r.user else { phase = .failed("Тестовый вход не удался."); return }
+            guard let token = r.token, let user = r.user else { phase = .failed(L("Тестовый вход не удался.")); return }
             api.tokens.save(token)
             phase = .confirmed(phone: user.phone)
             try? await sleep(1.2)                         // the same moment of success as after WhatsApp
             onSignedIn(user)
         } catch let e as APIError {
-            phase = .failed(e.code == "not_found" ? "Тестовый вход на сервере выключен." : e.message)
+            phase = .failed(e.code == "not_found" ? L("Тестовый вход на сервере выключен.") : e.message)
         } catch {
             phase = .failed(APIError.offline.message)
         }
@@ -164,12 +164,12 @@ public final class LoginModel {
         phase = .starting
         do {
             let r = try await api.demoLogin(code: code.trimmingCharacters(in: .whitespaces))
-            guard let token = r.token, let user = r.user else { phase = .failed("Демо-вход не удался."); return }
+            guard let token = r.token, let user = r.user else { phase = .failed(L("Демо-вход не удался.")); return }
             api.tokens.save(token)
             phase = .confirmed(phone: user.phone)
             onSignedIn(user)
         } catch let e as APIError {
-            phase = .failed(e.code == "not_found" ? "Демо-вход на сервере выключен." : e.message)
+            phase = .failed(e.code == "not_found" ? L("Демо-вход на сервере выключен.") : e.message)
         } catch {
             phase = .failed(APIError.offline.message)
         }

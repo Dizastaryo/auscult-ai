@@ -588,3 +588,19 @@ def test_complaints_belong_to_the_person(world):
     told = c.get(f"/v1/results/{rid}", headers=h).json()["anamnesis"]
     assert told["symptoms"] == [] and told["risk_factors"] == []
     assert c.get("/v1/chats", headers=h).json()[0]["title"] == "Мама: проверка"
+
+
+def test_kazakh_interface(world):
+    """The app sends its interface language; the server greets, names, ages and refuses in it, and tells the assistant which it is."""
+    c, claude = world.c, world.claude
+    h = {**login(c), "Accept-Language": "kk"}
+    chat = c.post("/v1/chats", headers=h).json()
+    assert chat["messages"][0]["text"].startswith("Сәлеметсіз бе! Мен Tyńda")
+    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": date.today().year - 6, "birth_month": 3}, headers=h).json()
+    assert person["age"] == "6 жас" and person["model"] == "балалар"
+    assert c.get("/v1/chats/nope", headers=h).json()["error"]["message"] == "Мұндай чат жоқ."
+    claude.script = [text("Кімді тексереміз?")]
+    c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Сәлем"}, headers=h)
+    assert "interface language is Kazakh" in claude.requests[-1]["messages"][1]["content"]
+    ru = {k: v for k, v in h.items() if k != "Accept-Language"}
+    assert c.get("/v1/people", headers=ru).json()[0]["age"] == "6 лет"              # the same person, in Russian for a Russian interface

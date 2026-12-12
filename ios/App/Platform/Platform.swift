@@ -21,7 +21,7 @@ struct URLSessionTransport: Transport {
         req.httpMethod = r.method
         req.httpBody = r.body
         for (k, v) in r.headers { req.setValue(v, forHTTPHeaderField: k) }
-        req.setValue("ru", forHTTPHeaderField: "Accept-Language")
+        req.setValue(Lang.current.rawValue, forHTTPHeaderField: "Accept-Language")
         let (data, response) = try await session.data(for: req)
         return HTTPResponse(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
     }
@@ -53,9 +53,9 @@ enum ServerAddress {
             _ = try await api.loginOptions()
             return nil
         } catch let e as APIError where e == .offline {
-            return "По этому адресу никто не отвечает. Проверьте адрес и что телефон в той же сети Wi-Fi."
+            return L("По этому адресу никто не отвечает. Проверьте адрес и что телефон в той же сети Wi-Fi.")
         } catch {
-            return "Адрес отвечает, но это не сервер Tyńda."
+            return L("Адрес отвечает, но это не сервер Tyńda.")
         }
     }
 }
@@ -104,8 +104,8 @@ final class AppLock {
 
     func unlock() async {
         let ctx = LAContext()
-        ctx.localizedCancelTitle = "Отмена"
-        if (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Откройте свои проверки сердца")) == true {
+        ctx.localizedCancelTitle = L("Отмена")
+        if (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: L("Откройте свои проверки сердца"))) == true {
             locked = false
         }
     }
@@ -114,7 +114,7 @@ final class AppLock {
     func setEnabled(_ on: Bool) async {
         if on {
             let ctx = LAContext()
-            guard (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Включить вход по Face ID")) == true else { return }
+            guard (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: L("Включить вход по Face ID"))) == true else { return }
         }
         enabled = on
         UserDefaults.standard.set(on, forKey: "lock.faceid")

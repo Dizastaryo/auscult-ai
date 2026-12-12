@@ -29,14 +29,14 @@ struct ProfileView: View {
                 .padding(.top, 8)
 
                 VStack(spacing: 8) {
-                    SectionTitle(text: "Семья")
+                    SectionTitle(text: L("Семья"))
                     WhiteList {
                         ForEach(profile.people) { p in
                             Button { editing = Editing(person: p) } label: {
                                 HStack(spacing: 12) {
                                     Avatar(name: p.name, size: 36, relation: p.relation)
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(p.isSelf ? "Я" : p.name).font(Typo.sans(16)).foregroundStyle(Palette.ink)
+                                        Text(p.isSelf ? L("Я") : p.name).font(Typo.sans(16)).foregroundStyle(Palette.ink)
                                         Text("\(p.age) · \(Texts.birth(p))").font(Typo.small).foregroundStyle(Palette.ink3)
                                     }
                                     Spacer()
@@ -47,32 +47,35 @@ struct ProfileView: View {
                             Divider1()
                         }
                         Button { editing = Editing(person: nil) } label: {
-                            ListRow(icon: "plus", tint: Palette.brand, title: "Добавить близкого") { EmptyView() }
+                            ListRow(icon: "plus", tint: Palette.brand, title: L("Добавить близкого")) { EmptyView() }
                         }
                     }
                 }
 
                 VStack(spacing: 8) {
-                    SectionTitle(text: "Безопасность и данные")
+                    SectionTitle(text: L("Безопасность и данные"))
                     WhiteList {
-                        ListRow(icon: "faceid", title: "Вход по Face ID") {
+                        ListRow(icon: "faceid", title: L("Вход по Face ID")) {
                             Toggle("", isOn: Binding(get: { lock.enabled }, set: { on in Task { await lock.setEnabled(on) } }))
                                 .labelsHidden().tint(Palette.ok).disabled(!AppLock.available)
                         }
                         Divider1()
-                        ListRow(icon: "waveform", title: "Хранить записи", subtitle: "чтобы переслушать и перепроверить") {
+                        ListRow(icon: "waveform", title: L("Хранить записи"), subtitle: L("чтобы переслушать и перепроверить")) {
                             Toggle("", isOn: Binding(get: { profile.user?.keepAudio ?? false }, set: { on in Task { await profile.setKeepAudio(on) } }))
                                 .labelsHidden().tint(Palette.ok)
                         }
                         Divider1()
                         Button { router.path.append(.about) } label: {
-                            ListRow(icon: "info.circle", title: "О системе и точности") { Image(systemName: "chevron.right").foregroundStyle(Palette.ink3) }
+                            ListRow(icon: "info.circle", title: L("О системе и точности")) { Image(systemName: "chevron.right").foregroundStyle(Palette.ink3) }
                         }
                     }
                 }
 
                 VStack(spacing: 8) {
-                    SectionTitle(text: "Документы")
+                    SectionTitle(text: "Тіл · Язык")
+                    LanguageSwitch().frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 16)
+                    SectionTitle(text: L("Документы"))
                     WhiteList {
                         Button { router.path.append(.legal(Legal.terms.id)) } label: {
                             ListRow(icon: "doc.text", title: Legal.terms.title) { Image(systemName: "chevron.right").foregroundStyle(Palette.ink3) }
@@ -80,13 +83,13 @@ struct ProfileView: View {
                         Divider1()
                         Button { router.path.append(.legal(Legal.privacy.id)) } label: {
                             ListRow(icon: "lock.shield", title: Legal.privacy.title,
-                                    subtitle: profile.user?.consent.map { "согласие дано, версия \($0)" }) {
+                                    subtitle: profile.user?.consent.map { L("согласие дано, версия {0}", $0) }) {
                                 Image(systemName: "chevron.right").foregroundStyle(Palette.ink3)
                             }
                         }
                         Divider1()
                         Button { server = true } label: {
-                            ListRow(icon: "server.rack", title: "Сервер", subtitle: ServerURL.label(ServerAddress.current)) {
+                            ListRow(icon: "server.rack", title: L("Сервер"), subtitle: ServerURL.label(ServerAddress.current)) {
                                 Image(systemName: "chevron.right").foregroundStyle(Palette.ink3)
                             }
                         }
@@ -94,11 +97,11 @@ struct ProfileView: View {
                 }
 
                 WhiteList {
-                    Button { askOut = true } label: { ListRow(icon: "rectangle.portrait.and.arrow.right", title: "Выйти") { EmptyView() } }
+                    Button { askOut = true } label: { ListRow(icon: "rectangle.portrait.and.arrow.right", title: L("Выйти")) { EmptyView() } }
                     Divider1()
                     Button { askDelete = true } label: {
-                        ListRow(icon: "trash", tint: Palette.urgent, title: "Удалить аккаунт и все данные",
-                                subtitle: "записи, проверки, семья — без возврата") { EmptyView() }
+                        ListRow(icon: "trash", tint: Palette.urgent, title: L("Удалить аккаунт и все данные"),
+                                subtitle: L("записи, проверки, семья — без возврата")) { EmptyView() }
                     }
                 }
                 if let e = profile.error ?? deleteError { Text(e).font(Typo.small).foregroundStyle(Palette.urgent) }
@@ -107,19 +110,19 @@ struct ProfileView: View {
             .padding(.horizontal, 20).padding(.bottom, 40)
         }
         .background(Palette.paper.ignoresSafeArea())
-        .navigationTitle("Профиль")
+        .navigationTitle(L("Профиль"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await profile.refresh() }
         .sheet(item: $editing) { e in PersonEditor(person: e.person).presentationDetents([.medium, .large]) }
         .sheet(isPresented: $server) { ServerSheet {} }
-        .confirmationDialog("Выйти из аккаунта?", isPresented: $askOut, titleVisibility: .visible) {
-            Button("Выйти", role: .destructive) { Task { await app.signOut() } }
+        .confirmationDialog(L("Выйти из аккаунта?"), isPresented: $askOut, titleVisibility: .visible) {
+            Button(L("Выйти"), role: .destructive) { Task { await app.signOut() } }
         }
-        .alert("Удалить всё?", isPresented: $askDelete) {
-            Button("Удалить навсегда", role: .destructive) { Task { deleteError = await app.deleteAccount() } }
-            Button("Отмена", role: .cancel) {}
+        .alert(L("Удалить всё?"), isPresented: $askDelete) {
+            Button(L("Удалить навсегда"), role: .destructive) { Task { deleteError = await app.deleteAccount() } }
+            Button(L("Отмена"), role: .cancel) {}
         } message: {
-            Text("Аккаунт, семья, чаты, результаты и сохранённые записи будут удалены с сервера. Вернуть их нельзя.")
+            Text(L("Аккаунт, семья, чаты, результаты и сохранённые записи будут удалены с сервера. Вернуть их нельзя."))
         }
     }
 }
@@ -137,49 +140,49 @@ struct PersonEditor: View {
     @State private var askRemove = false
     @State private var busy = false
 
-    private let months = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+    private let months = [L("январь"), L("февраль"), L("март"), L("апрель"), L("май"), L("июнь"), L("июль"), L("август"), L("сентябрь"), L("октябрь"), L("ноябрь"), L("декабрь")]
     private var thisYear: Int { Calendar.current.component(.year, from: Date()) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Имя", text: $name).font(Typo.sans(16))
-                    Picker("Кто это", selection: $relation) {
-                        Text("Я").tag("self")
-                        Text("Ребёнок").tag("child")
-                        Text("Другой близкий").tag("other")
+                    TextField(L("Имя"), text: $name).font(Typo.sans(16))
+                    Picker(L("Кто это"), selection: $relation) {
+                        Text(L("Я")).tag("self")
+                        Text(L("Ребёнок")).tag("child")
+                        Text(L("Другой близкий")).tag("other")
                     }
                 }
                 Section {
-                    Picker("Год рождения", selection: $year) {
+                    Picker(L("Год рождения"), selection: $year) {
                         ForEach((thisYear - 110...thisYear).reversed(), id: \.self) { Text(String($0)).tag($0) }
                     }
-                    Toggle("Знаю месяц", isOn: $monthKnown)
+                    Toggle(L("Знаю месяц"), isOn: $monthKnown)
                     if monthKnown {
-                        Picker("Месяц", selection: $month) { ForEach(1...12, id: \.self) { Text(months[$0 - 1]).tag($0) } }
+                        Picker(L("Месяц"), selection: $month) { ForEach(1...12, id: \.self) { Text(months[$0 - 1]).tag($0) } }
                     }
                 } footer: {
                     Text(note).font(Typo.small)
                 }
                 if person != nil {
-                    Section { Button("Убрать из семьи", role: .destructive) { askRemove = true } }
+                    Section { Button(L("Убрать из семьи"), role: .destructive) { askRemove = true } }
                 }
                 if let e = app.profile.error { Section { Text(e).foregroundStyle(Palette.urgent) } }
             }
             .scrollContentBackground(.hidden)
             .background(Palette.paper)
-            .navigationTitle(person == nil ? "Новый близкий" : "Изменить")
+            .navigationTitle(person == nil ? L("Новый близкий") : L("Изменить"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") { Task { await save() } }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || busy)
+                    Button(L("Сохранить")) { Task { await save() } }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || busy)
                 }
             }
-            .confirmationDialog("Убрать \(person?.name ?? "")?", isPresented: $askRemove, titleVisibility: .visible) {
-                Button("Убрать", role: .destructive) { Task { if let p = person { await app.profile.remove(p.id) }; dismiss() } }
-            } message: { Text("Прошлые проверки останутся в истории.") }
+            .confirmationDialog(L("Убрать {0}?", person?.name ?? ""), isPresented: $askRemove, titleVisibility: .visible) {
+                Button(L("Убрать"), role: .destructive) { Task { if let p = person { await app.profile.remove(p.id) }; dismiss() } }
+            } message: { Text(L("Прошлые проверки останутся в истории.")) }
         }
         .onAppear {
             guard let p = person else { return }
@@ -193,9 +196,9 @@ struct PersonEditor: View {
 
     private var note: String {
         let age = thisYear - year
-        if age < 3 && !monthKnown { return "Для детей младше трёх лет нужен месяц: проверка возможна с 3 месяцев." }
-        if age < 18 { return "Слушает детская модель (3 месяца – 17 лет)." }
-        return age < 40 ? "Слушает взрослая модель. До 40 лет её ответ ориентировочный." : "Слушает взрослая модель."
+        if age < 3 && !monthKnown { return L("Для детей младше трёх лет нужен месяц: проверка возможна с 3 месяцев.") }
+        if age < 18 { return L("Слушает детская модель (3 месяца – 17 лет).") }
+        return age < 40 ? L("Слушает взрослая модель. До 40 лет её ответ ориентировочный.") : L("Слушает взрослая модель.")
     }
 
     private func save() async {

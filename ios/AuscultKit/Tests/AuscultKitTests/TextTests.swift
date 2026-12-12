@@ -181,3 +181,30 @@ final class PlanActionsTests: XCTestCase {
         XCTAssertNil(Texts.mapsQuery(plan("now", "emergency")))
     }
 }
+
+final class KazakhTests: XCTestCase {
+    override func tearDown() { Lang.current = .ru }
+
+    func testTheInterfaceSpeaksKazakh() throws {
+        Lang.current = .kk
+        let card = try decode(ResultDetail.self, "result_child").card
+        let t = Texts.card(card)
+        XCTAssertFalse(t.rows.isEmpty)
+        XCTAssertTrue(t.rows.contains { $0.label == "Шу жазбалардағы" || $0.label == "Жазбалардағы шу" }, "\(t.rows.map(\.label))")
+        XCTAssertEqual(Texts.specialist("pediatric_cardiologist"), "Балалар кардиологы")
+        XCTAssertEqual(Texts.urgency("weeks").title, "2–4 апта ішінде")
+        XCTAssertEqual(Texts.plural(5, "запись", "записи", "записей"), "жазба")      // Kazakh keeps the noun after a number
+        XCTAssertEqual(L("Прикреплено {0} из {1}", 2, 4), "Тіркелді: 2 / 4")
+        XCTAssertTrue(Legal.consentLine.contains("келісім"))
+        Lang.current = .ru
+        XCTAssertEqual(Texts.specialist("pediatric_cardiologist"), "Детский кардиолог")       // and back at once
+    }
+
+    func testEverySentenceHasItsKazakh() {
+        // a sentence with no Kazakh falls back to Russian; the table must cover what the code shows (ios/l10n/build.py checks it)
+        Lang.current = .kk
+        for key in ["Новая проверка", "Записать ещё раз", "Что делать дальше?", "Найти рядом"] {
+            XCTAssertNotEqual(L(key), key, key)
+        }
+    }
+}

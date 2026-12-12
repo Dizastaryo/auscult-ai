@@ -9,6 +9,7 @@ from cardio import dsp
 from cardio.config import SAMPLE_RATE
 from cardio.rhythm import sound_rhythm
 
+from .i18n import t
 from .schemas import Quality
 
 MIN_SECONDS, MAX_SECONDS = 5.0, 120.0
@@ -42,11 +43,11 @@ def decode(data: bytes) -> Decoded:
     except Exception as e:  # soundfile raises several types for broken or unknown files
         raise AudioError("unreadable_audio", "Файл не похож на аудиозапись WAV или FLAC.") from e
     if rate < MIN_RATE:
-        raise AudioError("sample_rate_too_low", f"Частота записи {rate} Гц, нужно не меньше {MIN_RATE} Гц.")
+        raise AudioError("sample_rate_too_low", t("Частота записи {rate} Гц, нужно не меньше {min} Гц.", rate=rate, min=MIN_RATE))
     x = x.mean(axis=1)
     duration = len(x) / rate
     if duration > MAX_SECONDS:
-        raise AudioError("too_long", f"Запись длиннее {MAX_SECONDS:.0f} секунд.")
+        raise AudioError("too_long", t("Запись длиннее {n} секунд.", n=f"{MAX_SECONDS:.0f}"))
     if not np.isfinite(x).all():
         raise AudioError("unreadable_audio", "В записи есть повреждённые значения.")
     quality = []

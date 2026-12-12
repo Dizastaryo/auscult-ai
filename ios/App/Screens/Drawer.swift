@@ -19,7 +19,7 @@ struct DrawerView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Palette.ink3)
-                        TextField("Поиск по проверкам", text: $history.query).font(Typo.sans(15))
+                        TextField(L("Поиск по проверкам"), text: $history.query).font(Typo.sans(15))
                     }
                     .padding(.horizontal, 14).frame(height: 44)
                     .background(Palette.paper2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -29,7 +29,7 @@ struct DrawerView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
                                 .frame(width: 32, height: 32).background(Palette.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text("Новая проверка").font(Typo.sans(16, .semibold)).foregroundStyle(Palette.ink)
+                            Text(L("Новая проверка")).font(Typo.sans(16, .semibold)).foregroundStyle(Palette.ink)
                             Spacer()
                         }
                         .padding(.horizontal, 12).padding(.vertical, 12).contentShape(Rectangle())
@@ -40,7 +40,7 @@ struct DrawerView: View {
                         LazyVStack(alignment: .leading, spacing: 2) {
                             let groups = history.groups()
                             if groups.isEmpty {
-                                Text(history.query.isEmpty ? "Здесь появятся ваши проверки" : "Ничего не нашлось")
+                                Text(history.query.isEmpty ? L("Здесь появятся ваши проверки") : L("Ничего не нашлось"))
                                     .font(Typo.small).foregroundStyle(Palette.ink3).padding(12)
                             }
                             ForEach(groups) { group in
@@ -62,7 +62,7 @@ struct DrawerView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "stethoscope").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.brand)
                                 .frame(width: 32, height: 32).background(Palette.brandSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text("Как записать сердце").font(Typo.sans(15, .medium)).foregroundStyle(Palette.ink)
+                            Text(L("Как записать сердце")).font(Typo.sans(15, .medium)).foregroundStyle(Palette.ink)
                             Spacer()
                         }
                         .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
@@ -70,9 +70,9 @@ struct DrawerView: View {
                     .padding(.top, 4)
 
                     HStack(spacing: 8) {
-                        Button { router.path.append(.about); close() } label: { Label("О системе", systemImage: "info.circle") }
+                        Button { router.path.append(.about); close() } label: { Label(L("О системе"), systemImage: "info.circle") }
                             .buttonStyle(GhostButton())
-                        Button(role: .destructive) { askOut = true } label: { Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right") }
+                        Button(role: .destructive) { askOut = true } label: { Label(L("Выйти"), systemImage: "rectangle.portrait.and.arrow.right") }
                             .buttonStyle(GhostButton()).foregroundStyle(Palette.urgent)
                     }
                     .padding(.vertical, 12)
@@ -102,21 +102,21 @@ struct DrawerView: View {
             .animation(.spring(duration: 0.35), value: router.drawer)
         }
         .task(id: router.drawer) { if router.drawer { await app.history.refresh() } }
-        .confirmationDialog("Удалить «\(asking?.title ?? "")»?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+        .confirmationDialog(L("Удалить «{0}»?", asking?.title ?? ""), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                             titleVisibility: .visible, presenting: asking) { c in
-            Button("Удалить", role: .destructive) {
+            Button(L("Удалить"), role: .destructive) {
                 Task {
                     await app.history.delete(c.id)
                     if c.id == app.chat.chatId { await app.chat.startNew() }
                 }
             }
         } message: { _ in
-            Text("Переписка и результаты этой проверки удалятся с сервера.")
+            Text(L("Переписка и результаты этой проверки удалятся с сервера."))
         }
-        .confirmationDialog("Выйти из аккаунта?", isPresented: $askOut, titleVisibility: .visible) {
-            Button("Выйти", role: .destructive) { close(); Task { await app.signOut() } }
+        .confirmationDialog(L("Выйти из аккаунта?"), isPresented: $askOut, titleVisibility: .visible) {
+            Button(L("Выйти"), role: .destructive) { close(); Task { await app.signOut() } }
         } message: {
-            Text("Проверки останутся на сервере. Войти снова можно через WhatsApp.")
+            Text(L("Проверки останутся на сервере. Войти снова можно через WhatsApp."))
         }
     }
 
@@ -146,12 +146,12 @@ private struct HistoryRow: View {
             .accessibilityLabel("\(chat.title), \(Texts.historyLabel(chat.verdict))")
             // deleting is visible, not hidden behind a long press
             Menu {
-                Button("Удалить", systemImage: "trash", role: .destructive, action: delete)
+                Button(L("Удалить"), systemImage: "trash", role: .destructive, action: delete)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.ink3)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .accessibilityLabel("Действия с проверкой \(chat.title)")
+            .accessibilityLabel(L("Действия с проверкой {0}", chat.title))
         }
         .background(current ? Palette.card : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(current ? Palette.line : .clear))

@@ -53,7 +53,7 @@ struct ChestDiagram: View {
         }
         .frame(width: width, height: width * 200 / 220)
         .accessibilityElement()
-        .accessibilityLabel("Схема груди: \(done.count) из 4 точек с записью")
+        .accessibilityLabel(L("Схема груди: {0} из 4 точек с записью", done.count))
     }
 }
 
@@ -111,14 +111,14 @@ struct VerdictScale: View {
             }
             .frame(height: 18)
             HStack {
-                Text("признаков нет")
+                Text(L("признаков нет"))
                 Spacer()
-                Text("есть признаки")
+                Text(L("есть признаки"))
             }
             .font(Typo.sans(11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
         }
         .accessibilityElement()
-        .accessibilityLabel("Оценка модели \(Int(score * 100)) из 100, порог \(Int(threshold * 100))")
+        .accessibilityLabel(L("Оценка модели {0} из 100, порог {1}", Int(score * 100), Int(threshold * 100)))
     }
 }
 

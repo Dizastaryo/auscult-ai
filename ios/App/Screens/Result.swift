@@ -19,7 +19,7 @@ struct ResultView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "wifi.exclamationmark").font(.system(size: 36)).foregroundStyle(Palette.ink3)
                     Text(e).font(Typo.body).foregroundStyle(Palette.ink2).multilineTextAlignment(.center)
-                    Button("Повторить") { Task { await model?.load() } }.buttonStyle(GhostButton()).frame(width: 180)
+                    Button(L("Повторить")) { Task { await model?.load() } }.buttonStyle(GhostButton()).frame(width: 180)
                 }
                 .padding(40).frame(maxWidth: .infinity)
             } else {
@@ -29,13 +29,13 @@ struct ResultView: View {
         .background(Palette.paper.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             if model?.detail != nil {
-                Button { router.path.append(.report(id)) } label: { Label("Отчёт для врача", systemImage: "doc.text") }
+                Button { router.path.append(.report(id)) } label: { Label(L("Отчёт для врача"), systemImage: "doc.text") }
                     .buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper, height: 52))
                     .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 4)
                     .background(LinearGradient(colors: [Palette.paper.opacity(0), Palette.paper], startPoint: .top, endPoint: .center))
             }
         }
-        .navigationTitle("Результат")
+        .navigationTitle(L("Результат"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if model == nil { model = ResultModel(api: app.api, id: id) }
@@ -53,7 +53,7 @@ struct ResultView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Circle().fill(color).frame(width: 8, height: 8)
-                    Text(a.branch == .child ? "Детская модель" : "Взрослая модель").kicker()
+                    Text(a.branch == .child ? L("Детская модель") : L("Взрослая модель")).kicker()
                 }
                 Text(t.title).font(Typo.serif(23)).fixedSize(horizontal: false, vertical: true)
                 if let s = t.scale, let th = t.threshold {
@@ -65,7 +65,7 @@ struct ResultView: View {
             .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
 
             VStack(alignment: .leading, spacing: 12) {
-                SectionTitle(text: a.branch == .child ? "Где модель услышала шум" : "Записи")
+                SectionTitle(text: a.branch == .child ? L("Где модель услышала шум") : L("Записи"))
                 ForEach(Array(a.recordings.enumerated()), id: \.offset) { i, r in
                     RecordingRow(index: i, recording: r, envelope: i < d.envelopes.count ? d.envelopes[i] : [],
                                  murmur: a.child?.verdict == "signs" || (a.child?.murmurProbability ?? 0) >= 0.5,
@@ -73,8 +73,8 @@ struct ResultView: View {
                 }
                 if a.branch == .child {
                     HStack(spacing: 16) {
-                        Label { Text("здесь модель слышит шум") } icon: { RoundedRectangle(cornerRadius: 3).fill(Palette.signs).frame(width: 10, height: 10) }
-                        Label { Text("тоны сердца") } icon: { RoundedRectangle(cornerRadius: 3).fill(Palette.ink4).frame(width: 10, height: 10) }
+                        Label { Text(L("здесь модель слышит шум")) } icon: { RoundedRectangle(cornerRadius: 3).fill(Palette.signs).frame(width: 10, height: 10) }
+                        Label { Text(L("тоны сердца")) } icon: { RoundedRectangle(cornerRadius: 3).fill(Palette.ink4).frame(width: 10, height: 10) }
                     }
                     .font(Typo.sans(12)).foregroundStyle(Palette.ink3)
                 }
@@ -82,14 +82,14 @@ struct ResultView: View {
 
             if let told = d.anamnesis, !(told.symptoms.isEmpty && told.riskFactors.isEmpty && told.summary.isEmpty) {
                 VStack(spacing: 8) {
-                    SectionTitle(text: "Что вы рассказали")
+                    SectionTitle(text: L("Что вы рассказали"))
                     WhiteList {
-                        detail("Жалобы", Texts.symptomList(told.symptoms), nil)
+                        detail(L("Жалобы"), Texts.symptomList(told.symptoms), nil)
                         Divider1()
-                        detail("Факторы риска", Texts.riskList(told.riskFactors), nil)
+                        detail(L("Факторы риска"), Texts.riskList(told.riskFactors), nil)
                         if !told.summary.isEmpty {
                             Divider1()
-                            detail("Подробнее", told.summary, nil)
+                            detail(L("Подробнее"), told.summary, nil)
                         }
                     }
                 }
@@ -97,7 +97,7 @@ struct ResultView: View {
 
             if let plan = d.plan {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle(text: "Что делать дальше")
+                    SectionTitle(text: L("Что делать дальше"))
                     PlanContent(plan: plan).padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .shadow(color: Palette.shadow.opacity(0.07), radius: 12, y: 6)
@@ -105,39 +105,39 @@ struct ResultView: View {
             }
 
             VStack(spacing: 8) {
-                SectionTitle(text: "Детали")
+                SectionTitle(text: L("Детали"))
                 WhiteList {
                     if let ch = a.child {
                         if let def = ch.defect, ch.verdict == "signs", let name = Texts.defect(def.code) {
-                            detail("Похоже на", name, "\(Int((def.probability * 100).rounded()))%")
+                            detail(L("Похоже на"), name, "\(Int((def.probability * 100).rounded()))%")
                             Divider1()
                         }
-                        detail("Шум слышен", ch.murmurProbability >= 0.5 ? "да" : "нет", "\(Int((ch.murmurProbability * 100).rounded()))%")
+                        detail(L("Шум слышен"), ch.murmurProbability >= 0.5 ? L("да") : L("нет"), "\(Int((ch.murmurProbability * 100).rounded()))%")
                     }
                     if let ad = a.adult {
-                        detail("Ритм", ["regular": "ровный", "irregular": "неровный", "unclear": "неясно"][ad.rhythm.verdict] ?? ad.rhythm.verdict, nil)
+                        detail(L("Ритм"), ["regular": L("ровный"), "irregular": L("неровный"), "unclear": L("неясно")][ad.rhythm.verdict] ?? ad.rhythm.verdict, nil)
                         Divider1()
-                        detail("Пульс", ad.pulse.bpm.map { "\(Int($0.rounded())) уд/мин" }
-                               ?? (ad.rhythm.verdict == "irregular" ? "при неровном ритме по звуку не считается" : "не определён"), nil)
+                        detail(L("Пульс"), ad.pulse.bpm.map { L("{0} уд/мин", Int($0.rounded())) }
+                               ?? (ad.rhythm.verdict == "irregular" ? L("при неровном ритме по звуку не считается") : L("не определён")), nil)
                     }
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Насколько можно доверять")
+                SectionTitle(text: L("Насколько можно доверять"))
                 if a.branch == .child {
                     HStack(spacing: 8) {
-                        Stat(value: Accuracy.childSensitivity, text: "детей с пороком модель находит")
-                        Stat(value: Accuracy.childFalseAlarms, text: "здоровых детей встревожит зря")
+                        Stat(value: Accuracy.childSensitivity, text: L("детей с пороком модель находит"))
+                        Stat(value: Accuracy.childFalseAlarms, text: L("здоровых детей встревожит зря"))
                     }
-                    Text("Проверено на \(Accuracy.childTested) детях, которых модель никогда не слышала. Подтвердить или снять подозрение может только УЗИ сердца.")
+                    Text(L("Проверено на {0} детях, которых модель никогда не слышала. Подтвердить или снять подозрение может только УЗИ сердца.", Accuracy.childTested))
                         .font(Typo.small).foregroundStyle(Palette.ink3).padding(.horizontal, 4)
                 } else {
                     HStack(spacing: 8) {
-                        Stat(value: Accuracy.rhythmFound, text: "неровного ритма модель находит")
-                        Stat(value: Accuracy.pumpAUROC, text: "AUROC для сниженной насосной функции")
+                        Stat(value: Accuracy.rhythmFound, text: L("неровного ритма модель находит"))
+                        Stat(value: Accuracy.pumpAUROC, text: L("AUROC для сниженной насосной функции"))
                     }
-                    Text("Ритм сверен с ЭКГ у 620 взрослых. Насосную функцию измеряет только УЗИ сердца: модель оценивает вероятность её снижения.")
+                    Text(L("Ритм сверен с ЭКГ у 620 взрослых. Насосную функцию измеряет только УЗИ сердца: модель оценивает вероятность её снижения."))
                         .font(Typo.small).foregroundStyle(Palette.ink3).padding(.horizontal, 4)
                 }
             }
@@ -193,14 +193,14 @@ private struct RecordingRow: View {
                         .frame(width: 32, height: 32).background(Palette.paper2, in: Circle()).foregroundStyle(canPlay ? Palette.ink : Palette.ink4)
                 }
                 .disabled(!canPlay)
-                .accessibilityLabel(canPlay ? "Прослушать" : "Запись не сохранялась")
+                .accessibilityLabel(canPlay ? L("Прослушать") : L("Запись не сохранялась"))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(recording.site.map { "\($0.number) · \(Texts.siteName($0))" } ?? "Запись \(index + 1)").font(Typo.sans(15, .semibold))
-                    Text("\(Texts.seconds(recording.durationS)) · качество \(q.text)").font(Typo.mono(12)).foregroundStyle(Palette.ink3)
+                    Text(recording.site.map { "\($0.number) · \(Texts.siteName($0))" } ?? L("Запись {0}", index + 1)).font(Typo.sans(15, .semibold))
+                    Text(L("{0} · качество {1}", Texts.seconds(recording.durationS), q.text)).font(Typo.mono(12)).foregroundStyle(Palette.ink3)
                 }
                 Spacer()
-                if !recording.used { QualityTag(text: "не использована", good: false) }
-                else if murmur && recording.attention.contains(where: { $0 > 0.5 }) { QualityTag(text: "шум", good: false) }
+                if !recording.used { QualityTag(text: L("не использована"), good: false) }
+                else if murmur && recording.attention.contains(where: { $0 > 0.5 }) { QualityTag(text: L("шум"), good: false) }
             }
             Waveform(envelope: envelope, attention: recording.attention, murmur: murmur)
         }
@@ -263,7 +263,7 @@ struct ReportView: View {
             if let pdf {
                 PDFPreview(url: pdf).background(Color(hex: 0xD5DCE5))
                 HStack(spacing: 8) {
-                    ShareLink(item: pdf) { Label("Отправить", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: pdf) { Label(L("Отправить"), systemImage: "square.and.arrow.up") }
                         .buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper, height: 52))
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
@@ -274,7 +274,7 @@ struct ReportView: View {
             }
         }
         .background(Palette.paper.ignoresSafeArea())
-        .navigationTitle("Отчёт для врача")
+        .navigationTitle(L("Отчёт для врача"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await build() }
     }
@@ -282,7 +282,7 @@ struct ReportView: View {
     private func build() async {
         let m = ResultModel(api: app.api, id: id)
         await m.load()
-        guard let d = m.detail else { error = m.error ?? "Не удалось загрузить результат."; return }
+        guard let d = m.detail else { error = m.error ?? L("Не удалось загрузить результат."); return }
         let person = app.profile.people.first { $0.id == d.card.personId }
         let report = Report.make(d, person: person)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(report.fileName)
@@ -290,7 +290,7 @@ struct ReportView: View {
             try ReportPDF.render(report).write(to: url)
             pdf = url
         } catch {
-            self.error = "Не удалось собрать PDF."
+            self.error = L("Не удалось собрать PDF.")
         }
     }
 }
@@ -358,11 +358,11 @@ enum ReportPDF {
                 }
             }
             _ = text("Tyńda", title, brand)
-            _ = text("Автоматический анализ звуков сердца", small, grey, x: margin + width / 2, w: width / 2)
+            _ = text(L("Автоматический анализ звуков сердца"), small, grey, x: margin + width / 2, w: width / 2)
             y += 28
             brand.setFill(); UIRectFill(CGRect(x: margin, y: y, width: width, height: 1.5)); y += 14
-            y += text("Пациент", h) + 6; rows(r.patient); y += 10
-            y += text("Записи", h) + 6; rows(r.recordings); y += 12
+            y += text(L("Пациент"), h) + 6; rows(r.patient); y += 10
+            y += text(L("Записи"), h) + 6; rows(r.recordings); y += 12
             // the verdict box: measured first, so the tinted background goes under the text
             let headFont = font("Onest", 12, .semibold)
             let boxHeight = 8 + measure(r.headline, headFont, width - 20) + 4 + measure(r.finding, body, width - 20) + 8
@@ -374,16 +374,16 @@ enum ReportPDF {
             y += text(r.finding, body, x: margin + 12, w: width - 20) + 20
             if !r.plan.isEmpty {
                 room(60)
-                y += text("Рекомендации", h) + 6
+                y += text(L("Рекомендации"), h) + 6
                 rows(r.plan)
                 if let note = r.planNote { room(measure(note, body, width) + 8); y += 4; y += text(note, body, grey) + 4 }
-                y += text("Составлены ИИ-помощником по результату модели и жалобам, с проверкой по медицинским правилам; не являются назначением.",
+                y += text(L("Составлены ИИ-помощником по результату модели и жалобам, с проверкой по медицинским правилам; не являются назначением."),
                           small, grey) + 16
             }
             room(measure(r.method, body, width) + measure(r.limits, body, width) + 80)
-            y += text("Метод и точность", h) + 6
+            y += text(L("Метод и точность"), h) + 6
             y += text(r.method, body) + 14
-            y += text("Ограничения", h) + 6
+            y += text(L("Ограничения"), h) + 6
             y += text(r.limits, body) + 20
             UIColor(white: 0.85, alpha: 1).setFill(); UIRectFill(CGRect(x: margin, y: y, width: width, height: 0.5)); y += 6
             _ = text(r.footer, small, grey)

@@ -36,9 +36,9 @@ public enum APIError: Error, Equatable, Sendable {
     /// What the person reads.
     public var message: String {
         switch self {
-        case .offline: return "Нет соединения. Проверьте интернет и попробуйте ещё раз."
+        case .offline: return L("Нет соединения. Проверьте интернет и попробуйте ещё раз.")
         case .server(_, _, let message): return message
-        case .unreadable: return "Сервер ответил непонятно. Попробуйте ещё раз чуть позже."
+        case .unreadable: return L("Сервер ответил непонятно. Попробуйте ещё раз чуть позже.")
         }
     }
 
@@ -258,7 +258,7 @@ public final class API: Sendable {
             if let p = try? JSONCoding.decoder.decode(Problem.self, from: response.body) {
                 throw APIError.server(status: response.status, code: p.error.code, message: p.error.message)
             }
-            throw APIError.server(status: response.status, code: "http_\(response.status)", message: "Ошибка сервера (\(response.status)). Попробуйте позже.")
+            throw APIError.server(status: response.status, code: "http_\(response.status)", message: L("Ошибка сервера ({0}). Попробуйте позже.", response.status))
         }
         return response.body
     }

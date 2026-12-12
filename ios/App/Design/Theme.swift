@@ -350,7 +350,7 @@ struct Breathing: ViewModifier {
         content
             .opacity(dim ? 0.45 : 1)
             .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } } }
-            .accessibilityLabel("Загрузка")
+            .accessibilityLabel(L("Загрузка"))
     }
 }
 

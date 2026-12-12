@@ -11,8 +11,8 @@ struct HowToSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Как записать сердце").font(Typo.serif(30)).tracking(-0.4).padding(.top, 20)
-                Text("Электронный стетоскоп, 20–30 секунд в каждой точке").font(Typo.sans(14)).foregroundStyle(Palette.ink3).padding(.top, 4)
+                Text(L("Как записать сердце")).font(Typo.serif(30)).tracking(-0.4).padding(.top, 20)
+                Text(L("Электронный стетоскоп, 20–30 секунд в каждой точке")).font(Typo.sans(14)).foregroundStyle(Palette.ink3).padding(.top, 4)
                 ChestDiagram(done: Set(Site.allCases), width: 210).frame(maxWidth: .infinity).padding(.top, 16)
                 VStack(spacing: 0) {
                     ForEach(Site.allCases) { s in
@@ -29,13 +29,13 @@ struct HowToSheet: View {
                     }
                 }
                 VStack(spacing: 0) {
-                    rule(1, "Тишина и покой", "Человек спокойно сидит или лежит, не разговаривает. Ребёнка можно держать на руках.")
+                    rule(1, L("Тишина и покой"), L("Человек спокойно сидит или лежит, не разговаривает. Ребёнка можно держать на руках."))
                     Divider1()
-                    rule(2, "Прямо на кожу", "Мембрану прижмите плотно, не через одежду, и не двигайте во время записи.")
+                    rule(2, L("Прямо на кожу"), L("Мембрану прижмите плотно, не через одежду, и не двигайте во время записи."))
                     Divider1()
-                    rule(3, "Файл", "WAV или FLAC, от 5 секунд до 2 минут. Подойдёт файл из приложения стетоскопа. Микрофон телефона не подходит.")
+                    rule(3, L("Файл"), L("WAV или FLAC, от 5 секунд до 2 минут. Подойдёт файл из приложения стетоскопа. Микрофон телефона не подходит."))
                     Divider1()
-                    rule(4, "Несколько файлов сразу", "Если в имени файла есть точка (AV, PV, TV, MV), запись встанет на своё место сама.")
+                    rule(4, L("Несколько файлов сразу"), L("Если в имени файла есть точка (AV, PV, TV, MV), запись встанет на своё место сама."))
                 }
                 .padding(.top, 16)
                 if samples {
@@ -45,8 +45,8 @@ struct HowToSheet: View {
                             Image(systemName: "waveform.badge.plus").font(.system(size: 18)).foregroundStyle(Palette.brand)
                                 .frame(width: 40, height: 40).background(Palette.brandSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Нет стетоскопа под рукой?").font(Typo.sans(15, .semibold)).foregroundStyle(Palette.ink)
-                                Text("Примеры записей из научных датасетов: сохраните в «Файлы» и прикрепите").font(Typo.sans(13))
+                                Text(L("Нет стетоскопа под рукой?")).font(Typo.sans(15, .semibold)).foregroundStyle(Palette.ink)
+                                Text(L("Примеры записей из научных датасетов: сохраните в «Файлы» и прикрепите")).font(Typo.sans(13))
                                     .foregroundStyle(Palette.ink3).multilineTextAlignment(.leading)
                             }
                             Spacer(minLength: 0)
@@ -56,7 +56,7 @@ struct HowToSheet: View {
                     }
                     .buttonStyle(.plain).padding(.top, 8)
                 }
-                Button("Понятно") { dismiss() }.buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper)).padding(.top, 16)
+                Button(L("Понятно")) { dismiss() }.buttonStyle(FilledButton(color: Palette.ink, foreground: Palette.paper)).padding(.top, 16)
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
@@ -81,25 +81,25 @@ struct AboutView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("Как это работает").font(Typo.serif(30)).tracking(-0.4)
+                Text(L("Как это работает")).font(Typo.serif(30)).tracking(-0.4)
                 VStack(alignment: .leading, spacing: 0) {
-                    stage("stethoscope", "вы", "Запись стетоскопа", "До 4 точек, от 5 секунд до 2 минут.", last: false)
-                    stage("checkmark.shield", "сервер", "Проверка качества", "Тихие, короткие и перегруженные записи не идут в анализ.", last: false)
-                    stage("cpu", "наши модели", "Анализ звука", "По возрасту: детская модель (3 мес – 17 лет) или взрослая (ритм, пульс, насосная функция).", last: false)
-                    stage("bubble.left", "ИИ-помощник", "Расспрос и план", "ИИ на основе Claude расспрашивает о жалобах, сопоставляет их с ответом модели и подсказывает, к какому врачу и с какими обследованиями идти. Звук он не слышит и вердикт не меняет.", last: false)
-                    stage("checkmark.seal", "правила", "Страховка", "Срочные симптомы и минимально нужные обследования определяет код по медицинским правилам: помощник может добавить, но не убрать.", last: true)
+                    stage("stethoscope", L("вы"), L("Запись стетоскопа"), L("До 4 точек, от 5 секунд до 2 минут."), last: false)
+                    stage("checkmark.shield", L("сервер"), L("Проверка качества"), L("Тихие, короткие и перегруженные записи не идут в анализ."), last: false)
+                    stage("cpu", L("наши модели"), L("Анализ звука"), L("По возрасту: детская модель (3 мес – 17 лет) или взрослая (ритм, пульс, насосная функция)."), last: false)
+                    stage("bubble.left", L("ИИ-помощник"), L("Расспрос и план"), L("ИИ на основе Claude расспрашивает о жалобах, сопоставляет их с ответом модели и подсказывает, к какому врачу и с какими обследованиями идти. Звук он не слышит и вердикт не меняет."), last: false)
+                    stage("checkmark.seal", L("правила"), L("Страховка"), L("Срочные симптомы и минимально нужные обследования определяет код по медицинским правилам: помощник может добавить, но не убрать."), last: true)
                 }
-                block("Детская модель · \(Accuracy.childTested) незнакомых детей", [
-                    (Accuracy.childSensitivity, "находит детей с пороком (VSD, ASD, PDA)"), (Accuracy.childFalseAlarms, "ложных тревог у здоровых"),
-                    (Accuracy.childAUROC, "AUROC, качество разделения"), (Accuracy.childType, "верно называет тип порока"),
+                block(L("Детская модель · {0} незнакомых детей", Accuracy.childTested), [
+                    (Accuracy.childSensitivity, L("находит детей с пороком (VSD, ASD, PDA)")), (Accuracy.childFalseAlarms, L("ложных тревог у здоровых")),
+                    (Accuracy.childAUROC, L("AUROC, качество разделения")), (Accuracy.childType, L("верно называет тип порока")),
                 ])
-                block("Взрослая модель", [
-                    (Accuracy.rhythmFound, "находит неровный ритм (сверено с ЭКГ)"), (Accuracy.rhythmFalse, "ложных тревог при ровном ритме"),
-                    (Accuracy.pumpAUROC, "AUROC для сниженной насосной функции"),
+                block(L("Взрослая модель"), [
+                    (Accuracy.rhythmFound, L("находит неровный ритм (сверено с ЭКГ)")), (Accuracy.rhythmFalse, L("ложных тревог при ровном ритме")),
+                    (Accuracy.pumpAUROC, L("AUROC для сниженной насосной функции")),
                 ])
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle(text: "Ограничения")
-                    Text("Tyńda **не ставит диагноз** и не заменяет врача. Не подходит для детей младше 3 месяцев. Не услышит болезнь, которая не даёт шума. Нужна запись электронного стетоскопа, а не микрофона телефона.")
+                    SectionTitle(text: L("Ограничения"))
+                    Text(LocalizedStringKey(L("Tyńda **не ставит диагноз** и не заменяет врача. Не подходит для детей младше 3 месяцев. Не услышит болезнь, которая не даёт шума. Нужна запись электронного стетоскопа, а не микрофона телефона.")))
                         .font(Typo.sans(15)).foregroundStyle(Palette.ink2).lineSpacing(3)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -113,13 +113,13 @@ struct AboutView: View {
                 }
                 .buttonStyle(.plain)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                Text("Tyńda \(AppInfo.version) · дипломный проект · модели обучены автором")
+                Text(L("Tyńda {0} · дипломный проект · модели обучены автором", AppInfo.version))
                     .font(Typo.small).foregroundStyle(Palette.ink3).frame(maxWidth: .infinity).multilineTextAlignment(.center)
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
         }
         .background(Palette.paper.ignoresSafeArea())
-        .navigationTitle("О системе")
+        .navigationTitle(L("О системе"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -172,7 +172,7 @@ struct LegalView: View {
                         Text(s.text).font(Typo.sans(15)).foregroundStyle(Palette.ink2).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text("Версия \(Legal.version)").font(Typo.small).foregroundStyle(Palette.ink3)
+                Text(L("Версия {0}", Legal.version)).font(Typo.small).foregroundStyle(Palette.ink3)
             }
             .padding(.horizontal, 20).padding(.vertical, 16)
             .textSelection(.enabled)
@@ -190,7 +190,7 @@ struct LegalSheet: View {
     var body: some View {
         NavigationStack {
             LegalView(document: document)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } } }
         }
     }
 }

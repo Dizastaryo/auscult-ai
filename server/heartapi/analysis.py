@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from .audio import MAX_SECONDS, MIN_SECONDS, AudioError, Decoded, decode
+from .i18n import t
 from .engine import Engine
 from .schemas import URGENT, AdultResult, Analysis, Branch, ChildResult, Recording, Reliability, Site, Symptom, Zone
 
@@ -36,7 +37,7 @@ def parse_list(text: str, kind, what: str) -> list:
     try:
         return [kind(s.strip()) for s in text.split(",") if s.strip()]
     except ValueError as e:
-        raise Refusal(422, "bad_value", f"Неизвестное значение в поле {what}: {e}") from e
+        raise Refusal(422, "bad_value", t("Неизвестное значение в поле {what}: {e}", what=what, e=e)) from e
 
 
 def envelope(signal: np.ndarray, n: int = ENVELOPE) -> list[float]:
@@ -84,7 +85,7 @@ class Analyzer:
         started = time.perf_counter()
         branch, reliability = route(age_months)
         if not 1 <= len(files) <= MAX_FILES:
-            raise Refusal(422, "file_count", f"Нужно от 1 до {MAX_FILES} записей.")
+            raise Refusal(422, "file_count", t("Нужно от 1 до {n} записей.", n=MAX_FILES))
         if sites and len(sites) != len(files):
             raise Refusal(422, "sites_mismatch", "Укажите точку выслушивания для каждой записи или ни для одной.")
         if len(set(sites)) != len(sites):
@@ -96,7 +97,7 @@ class Analyzer:
         decoded = []
         for data in files:
             if len(data) > MAX_BYTES:
-                raise Refusal(413, "file_too_large", f"Файл больше {MAX_BYTES // 2 ** 20} МБ.")
+                raise Refusal(413, "file_too_large", t("Файл больше {n} МБ.", n=MAX_BYTES // 2 ** 20))
             try:
                 decoded.append(await asyncio.to_thread(decode, data))
             except AudioError as err:

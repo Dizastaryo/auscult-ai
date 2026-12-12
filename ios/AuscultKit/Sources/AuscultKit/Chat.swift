@@ -118,7 +118,7 @@ public final class ChatModel {
     public func addToOutbox(_ files: [(name: String, data: Data)]) {
         var problems: [String] = []
         for f in files {
-            guard outbox.count < 4 else { problems.append("за раз можно отправить до 4 записей"); break }
+            guard outbox.count < 4 else { problems.append(L("за раз можно отправить до 4 записей")); break }
             let (info, problem) = AudioInfo.check(f.data)
             if let problem { problems.append("\(f.name): \(problem.text)"); continue }
             outbox.append(OutgoingFile(name: f.name, data: f.data, info: info))
@@ -190,20 +190,20 @@ public final class ChatModel {
 
     private func isWayOut(_ option: String) -> Bool {
         let o = option.lowercased()
-        return o.contains("ничего") || o.hasPrefix("нет")
+        return ["ничего", "ешқайсы", "ештеңе"].contains { o.contains($0) } || o.hasPrefix("нет") || o.hasPrefix("жоқ")
     }
 
     /// Fixed suggestions over the input when there is no question with buttons.
     public var suggestions: [String] {
         guard busy == nil, openChoices == nil, chatId != nil else { return [] }
         if !messages.contains(where: \.isMine) {
-            return ["Проверить ребёнка", "Проверить себя", "Беспокоит сердце", "Что нужно для проверки?", "Насколько это точно?"]
+            return [L("Проверить ребёнка"), L("Проверить себя"), L("Беспокоит сердце"), L("Что нужно для проверки?"), L("Насколько это точно?")]
         }
         if let last = messages.last(where: { $0.kind == .analysis }), [.analysis, .text, .plan].contains(messages.last?.kind),
            !messages.suffix(from: messages.lastIndex(of: last)!).contains(where: \.isMine) {
             let plan = messages.last?.kind == .plan && !(messages.last?.plan?.tests.isEmpty ?? true)
-            let why = plan ? "Зачем эти обследования?" : "Что делать дальше?"
-            return last.card?.verdict == .noSigns ? [why, "Проверить ещё кого-то"] : ["Это опасно?", why, "Проверить ещё кого-то"]
+            let why = plan ? L("Зачем эти обследования?") : L("Что делать дальше?")
+            return last.card?.verdict == .noSigns ? [why, L("Проверить ещё кого-то")] : [L("Это опасно?"), why, L("Проверить ещё кого-то")]
         }
         return []
     }
@@ -246,7 +246,7 @@ public final class ChatModel {
         var free = request.sites.filter { attachments[$0] == nil && !taken.contains($0) }
         for (i, f) in rest.enumerated() {
             guard !free.isEmpty else {
-                notice = Notice(text: "Точек всего \(request.sites.count): \(rest.count - i) \(Texts.plural(rest.count - i, "файл", "файла", "файлов")) не поместились.")
+                notice = Notice(text: L("Точек всего {0}: {1} {2} не поместились.", request.sites.count, rest.count - i, Texts.plural(rest.count - i, "файл", "файла", "файлов")))
                 return
             }
             attach(free.removeFirst(), fileName: f.name, data: f.data)
@@ -302,7 +302,7 @@ public final class ChatModel {
         } catch {
             guard chatId == id else { return }
             if (error as? APIError)?.isUnauthorized == true { onUnauthorized(); return }
-            notice = Notice(text: "Вердикт готов, а пояснение помощника не загрузилось. Спросите его в чате.", offline: (error as? APIError) == .offline)
+            notice = Notice(text: L("Вердикт готов, а пояснение помощника не загрузилось. Спросите его в чате."), offline: (error as? APIError) == .offline)
         }
     }
 
@@ -374,7 +374,7 @@ public final class ChatModel {
     private func fail(_ error: Error) {
         let e = error as? APIError ?? .offline
         if e.isUnauthorized { onUnauthorized(); return }
-        notice = Notice(text: chatId == nil && e == .offline ? "Нет связи с сервером. Чат не открылся." : e.message,
+        notice = Notice(text: chatId == nil && e == .offline ? L("Нет связи с сервером. Чат не открылся.") : e.message,
                         offline: e == .offline, retry: chatId == nil)
     }
 
@@ -490,7 +490,7 @@ public final class ProfileModel {
 
     /// The name shown in the menu: the account's, else the "self" member's.
     public var displayName: String {
-        user?.name ?? people.first(where: \.isSelf)?.name ?? "Мой профиль"
+        user?.name ?? people.first(where: \.isSelf)?.name ?? L("Мой профиль")
     }
 
     private func run(_ f: () async throws -> Void) async {
