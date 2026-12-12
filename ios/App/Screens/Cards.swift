@@ -150,18 +150,19 @@ struct ResultCardView: View {
             VStack(spacing: 0) {
                 ForEach(t.rows, id: \.label) { r in
                     Divider1()
-                    // a value is never cut: "снижения нет" shortened to "снижен…" would read as the opposite
-                    HStack(alignment: .firstTextBaseline, spacing: 16) {
-                        // the label keeps its words whole ("Похоже на" once broke into syllables); the value wraps instead
-                        Text(r.label).foregroundStyle(Palette.ink2).fixedSize()
-                        Spacer(minLength: 0)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(r.value).font(r.mono ? Typo.mono(15, .medium) : Typo.sans(15, .semibold)).multilineTextAlignment(.trailing)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if r.good { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
+                    // Words are never cut: on one line when the row fits, otherwise the value goes under the label. ("снижения нет" once
+                    // read "снижен…", and later broke into "снижени / я нет": both can be read as the opposite.)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            Text(r.label).foregroundStyle(Palette.ink2).fixedSize()
+                            Spacer(minLength: 0)
+                            VerdictValue(row: r).fixedSize()
                         }
-                        .foregroundStyle(r.good ? Palette.ok : Palette.ink)
-                        .layoutPriority(1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(r.label).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                            VerdictValue(row: r)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .font(Typo.sans(15)).padding(.vertical, 10)
                 }
@@ -193,6 +194,18 @@ struct ResultCardView: View {
         .shadow(color: Palette.shadow.opacity(0.08), radius: 12, y: 6)
         .padding(.top, 4)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// The value of a verdict row: its own font, green with a tick when it is good news.
+private struct VerdictValue: View {
+    let row: Texts.Card.Row
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(row.value).font(row.mono ? Typo.mono(15, .medium) : Typo.sans(15, .semibold)).fixedSize(horizontal: false, vertical: true)
+            if row.good { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
+        }
+        .foregroundStyle(row.good ? Palette.ok : Palette.ink)
     }
 }
 
