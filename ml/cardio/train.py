@@ -2,6 +2,7 @@
 import argparse
 import copy
 import json
+import os
 import time
 from functools import partial
 from pathlib import Path
@@ -253,7 +254,7 @@ def main() -> None:
     p.add_argument("--folds", type=int, nargs="*", default=list(range(CV_FOLDS)))
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    (a.out / "args.json").write_text(json.dumps({**vars(a), "folds": None}, default=str, indent=1))
+    (a.out / "args.json").write_text(json.dumps({**vars(a), "folds": None, "m2d_weights": os.environ.get("M2D_WEIGHTS")}, default=str, indent=1))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     df = read_manifest(a.root)
     df = df[(df.fold != "test") & ~df.dataset.isin(a.exclude)].reset_index(drop=True)   # locked people never enter this process

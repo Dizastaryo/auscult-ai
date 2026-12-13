@@ -141,9 +141,12 @@ class M2D(nn.Module):
 
     def load(self, weights: Path, channels: int) -> None:
         sd = torch.load(weights, map_location="cpu", weights_only=True)
-        sd = {k: v for k, v in sd.get("model", sd).items() if k in self.vit.state_dict() or k == "pos_embed"}
-        if channels != 1:
-            sd["patch_embed.proj.weight"] = sd["patch_embed.proj.weight"].repeat(1, channels, 1, 1) / channels
+        sd = {k: v.float() for k, v in sd.get("model", sd).items() if k in self.vit.state_dict() or k == "pos_embed"}
+        w = sd["patch_embed.proj.weight"]
+        if w.shape[1] != channels:                                     # AudioSet weights: one channel, shared by our three views
+            if w.shape[1] != 1:
+                raise RuntimeError(f"M2D weights for {w.shape[1]} input channels, the network has {channels}")
+            sd["patch_embed.proj.weight"] = w.repeat(1, channels, 1, 1) / channels
         pos = sd["pos_embed"]                                          # 1 + 5 x 38 positions -> the first 31 time steps
         sd["pos_embed"] = torch.cat([pos[:, :1], pos[:, 1:].reshape(1, 5, -1, 768)[:, :, :31].reshape(1, 155, 768)], dim=1)
         missing = self.vit.load_state_dict(sd, strict=False).missing_keys
@@ -156,6 +159,7 @@ class M2D(nn.Module):
 
 
 def m2d_weights() -> Path:
+    """The first checkpoint under $M2D_WEIGHTS: the AudioSet M2D, or the heart-sound one of cardio.foundation (three channels)."""
     folder = os.environ.get("M2D_WEIGHTS")
     found = sorted(Path(folder).rglob("*.pth")) if folder else []
     if not found:

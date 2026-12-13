@@ -1,4 +1,4 @@
-"""Datasets and pretrained weights: python -m cardio.download --root data --set children|adults"""
+"""Datasets and pretrained weights: python -m cardio.download --root data --set children|adults|physionet2016|foundation"""
 import argparse
 import hashlib
 import shutil
@@ -16,6 +16,14 @@ ZCH_SHA256 = "112432cb10c5ab768cabf217f0a090a20bd0102b093d8b42dbdabc19e39b58b7" 
 # PhysioNet/CinC 2016: recordings and their hand-corrected heart cycle annotations (Liu et al., Physiol Meas 2016): the external test of
 # the segmentation (other stethoscopes, mostly adults)
 PHYSIONET_2016 = "https://physionet-open.s3.amazonaws.com/challenge-2016/1.0.0"
+# The heart-sound foundation model (cardio.foundation):
+#   M2D with its predictor and target network, where further pre-training starts (the authors' recommendation for further pre-training)
+M2D_FULL_ZIP = "https://github.com/nttcslab/m2d/releases/download/v0.1.0/m2d_vit_base-80x608p16x16-221006-mr7.zip"
+#   BMD-HS: adult valve disease, Dhaka (CC BY-NC-ND 4.0), the commit we analysed
+BMDHS_ZIP = "https://github.com/sani002/BMD-HS-Dataset/archive/4745751855d15ff5fc9aaed29c32ad3ec7a5d409.zip"
+#   background noise: ESC-50 environmental sounds (CC BY-NC 3.0) and FSDD spoken digits (CC BY-SA 4.0), fixed versions
+ESC50_ZIP = "https://github.com/karolpiczak/ESC-50/archive/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6.zip"
+FSDD_ZIP = "https://github.com/Jakobovski/free-spoken-digit-dataset/archive/refs/tags/v1.0.10.zip"
 
 
 def fetch(url: str, dst: Path, retries: int = 4) -> Path:
@@ -63,13 +71,18 @@ def _archive(url: str, root: Path, name: str, digest: str | None = None) -> None
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, default=Path("data"))
-    p.add_argument("--set", choices=("children", "adults", "physionet2016"), required=True)
+    p.add_argument("--set", choices=("children", "adults", "physionet2016", "foundation"), required=True)
     a = p.parse_args()
     a.root.mkdir(parents=True, exist_ok=True)
     _archive(M2D_ZIP, a.root, "m2d")
     if a.set == "children":
         _archive(CIRCOR_ZIP, a.root, "circor")
         _archive(ZCH_ZIP, a.root, "zchsound", ZCH_SHA256)
+    elif a.set == "foundation":
+        _archive(M2D_FULL_ZIP, a.root, "m2d_full")
+        _archive(BMDHS_ZIP, a.root, "bmdhs")
+        _archive(ESC50_ZIP, a.root, "esc50")
+        _archive(FSDD_ZIP, a.root, "fsdd")
     elif a.set == "physionet2016":
         _archive(f"{PHYSIONET_2016}/training.zip", a.root, "physionet2016")
         _archive(f"{PHYSIONET_2016}/annotations.zip", a.root, "physionet2016_annotations")

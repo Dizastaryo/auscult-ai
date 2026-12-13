@@ -58,24 +58,28 @@ def step(*cmd):
     print(r.stdout[-7000:], flush=True)
     assert r.returncode == 0, "шаг не прошёл, дальше не идём"
 
-def train(name, *args, module="cardio.train", folds=(0, 1, 2, 3, 4)):
-    # folds are spread over the available GPUs; a finished fold is skipped, an interrupted one resumes
+def train(name, *args, module="cardio.train", folds=(0, 1, 2, 3, 4), gpus=None, weights=None):
+    # folds are spread over the GPUs (all by default); a finished fold is skipped, an interrupted one resumes.
+    # weights: the folder of the starting M2D (the AudioSet one by default)
     out = f"{RUN}/{name}"
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
+    gpus = list(range(GPUS)) if gpus is None else list(gpus)
+    env = {**os.environ, **({"M2D_WEIGHTS": weights} if weights else {})}
     jobs = []
-    for g in range(GPUS):
-        mine = [str(f) for f in folds[g::GPUS]]
+    for i, g in enumerate(gpus):
+        mine = [str(f) for f in folds[i::len(gpus)]]
         if mine:
             cmd = [sys.executable, "-m", module, "--root", DATA, "--out", out, *map(str, args), "--folds", *mine]
-            jobs.append((subprocess.Popen(cmd, env={**os.environ, "CUDA_VISIBLE_DEVICES": str(g)}, stdout=open(f"{out}/log{g}.txt", "a"), stderr=subprocess.STDOUT), g))
+            jobs.append((subprocess.Popen(cmd, env={**env, "CUDA_VISIBLE_DEVICES": str(g)}, stdout=open(f"{out}/log{g}.txt", "a"), stderr=subprocess.STDOUT), g))
     failed = [g for p, g in jobs if p.wait()]
     for p, g in jobs:
         print(f"--- {name}, GPU {g}:", *open(f"{out}/log{g}.txt").read().splitlines()[-(15 if g in failed else 2):], sep="\\n")
     assert not failed, "обучение упало, причина выше"
     print(f"{name}: готово, прошло {hours():.1f} ч", flush=True)
 
-def evaluate(name, *args):
-    r = subprocess.run([sys.executable, "-m", "cardio.evaluate", "--root", DATA, "--run", f"{RUN}/{name}", *args], text=True, capture_output=True)
+def evaluate(name, *args, gpu=None):
+    env = {**os.environ, **({"CUDA_VISIBLE_DEVICES": str(gpu)} if gpu is not None else {})}
+    r = subprocess.run([sys.executable, "-m", "cardio.evaluate", "--root", DATA, "--run", f"{RUN}/{name}", *args], text=True, capture_output=True, env=env)
     assert r.returncode == 0, r.stderr[-3000:]
 
 def compare(*names, best=False):
@@ -316,8 +320,96 @@ segmentation_cells = [
     code(SEG_FINISH),
 ]
 
+FOUNDATION_RUN = """SSL_HOURS = 5.0                     # бюджет самообучения: расписание скорости обучения заканчивается вместе с ним
+AS, HEART = f"{FD}/audioset", f"{FD}/heart"
+# контроль: та же детская модель на исходной M2D (тот же чекпойнт 221006), тем же рецептом, и перенос между больницами
+CONTROL = {"as_zoom": (), "as_no_zchsound": ("--exclude", "zchsound"), "as_no_circor": ("--exclude", "circor")}
+
+def control(gpus):
+    for name, extra in CONTROL.items():
+        train(name, "--backbone", "m2d-zoom", "--epochs", 20, "--batch", 12, *extra, folds=(0, 1) if extra else (0, 1, 2, 3, 4), gpus=gpus, weights=AS)
+        evaluate(name, *(["--transfer"] if extra else []), gpu=gpus[0])      # not on the pre-training GPU
+        report()
+
+cmd = [sys.executable, "-m", "cardio.foundation", "train", "--work", FW, "--out", FD, "--hours", str(SSL_HOURS)]
+log = open(f"{FD}/train_log.txt", "a")
+if GPUS > 1:
+    ssl = subprocess.Popen(cmd, env={**os.environ, "CUDA_VISIBLE_DEVICES": "0"}, stdout=log, stderr=subprocess.STDOUT)
+    try:
+        control((1,))
+    finally:
+        returned = ssl.wait()
+else:                                 # одна карта (Colab): по очереди
+    returned = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
+    control((0,))
+print(*open(f"{FD}/train_log.txt").read().splitlines()[-12:], sep="\\n")
+assert returned == 0, "самообучение упало, причина выше"
+print(f"самообучение и контроль: готово, прошло {hours():.1f} ч")
+report()"""
+
+FOUNDATION_FINETUNE = """# тот же рецепт, что у контроля; меняется только начальная M2D
+HEART_RUNS = {"heart_zoom": (), "heart_no_zchsound": ("--exclude", "zchsound"), "heart_no_circor": ("--exclude", "circor")}
+done = []
+for name, extra in HEART_RUNS.items():
+    if hours() > 10.5:
+        print("пропущено по времени:", name)
+        continue
+    train(name, "--backbone", "m2d-zoom", "--epochs", 20, "--batch", 12, *extra, folds=(0, 1) if extra else (0, 1, 2, 3, 4), weights=HEART)
+    evaluate(name, *(["--transfer"] if extra else []))
+    done.append(name)
+    report()
+print(compare("as_zoom", *[n for n in done if n == "heart_zoom"]))
+for ds in ("zchsound", "circor"):
+    if f"heart_no_{ds}" in done:
+        print(compare(f"as_no_{ds}", f"heart_no_{ds}"))"""
+
+FOUNDATION_FINISH = """report()
+import torch
+enc = torch.load(f"{HEART}/encoder.pth", map_location="cpu", weights_only=True)
+enc["model"] = {k: v.half() for k, v in enc["model"].items()}          # половина размера, для скачивания
+with zipfile.ZipFile(pathlib.Path(RUN).parent / f"{NAME}_weights.zip", "w", zipfile.ZIP_STORED) as z:
+    with z.open("heart/encoder.pth", "w") as f:
+        torch.save(enc, f)
+# веса детской модели на сердечной M2D остаются в результате: это учитель для следующей быстрой сети; остальные не нужны
+for f in pathlib.Path(RUN).rglob("*.pt"):
+    if f.parts[-3] != "heart_zoom":
+        f.unlink()
+!ls -la {RUN}/.."""
+
+foundation_cells = [
+    md("# Фундаментальная модель сердечных звуков (самообучение M2D-X)\n\n"
+       "M2D, обученная на AudioSet, дообучается **без разметки** на 60 часах записей сердца из пяти наборов (дети и взрослые, разные "
+       "стетоскопы) по рецепту её авторов для медицинских звуков (M2D-X): маскированное предсказание, шумоподавление и замороженный "
+       "учитель. Затем честное сравнение с исходной моделью: линейная проба замороженных признаков, детская модель, перенос между "
+       "больницами, устойчивость к бытовому шуму.\n\n"
+       "**Kaggle:** Settings → Accelerator → *GPU T4 x2*, Internet → *On*, затем *Save Version → Save & Run All*. Около 8 часов."),
+    code(SETUP.format(bundle=bundle(), name="foundation")),
+    code(HELPERS),
+    md("## 1. Тесты и данные\n\nДети (CirCor, ZCHSound), PhysioNet 2016, взрослые HFrEF, BMD-HS, шум (ESC-50, FSDD), полный чекпойнт M2D "
+       "с предиктором и целевой сетью."),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\n"
+         "for s in ('children', 'physionet2016', 'adults', 'foundation'):\n    step('cardio.download', '--root', DATA, '--set', s)\n"
+         "step('cardio.manifest', '--root', DATA, '--cache')\nstep('cardio.adult', '--root', DATA, '--cache')"),
+    code(LOCKED),
+    md("## 2. Корпус без разметки\n\nРазвивающая часть детей (без закрытого теста), PhysioNet 2016, HFrEF без второй больницы, BMD-HS. "
+       "Записи, побитово совпадающие с записями закрытого теста, отбрасываются."),
+    code("FD, FW = f'{RUN}/foundation', f'{DATA}/foundation'\nstep('cardio.foundation', 'prepare', '--root', DATA, '--work', FW, '--out', FD)\nreport()"),
+    md("## 3. Самообучение (GPU 0) и контроль (GPU 1) одновременно\n\nПока первая карта дообучает M2D на сердечных звуках, вторая учит "
+       "контрольную детскую модель на исходной M2D (тот же чекпойнт, тот же рецепт). Разница между ними и есть вклад самообучения."),
+    code(FOUNDATION_RUN),
+    md("## 4. Линейная проба замороженных признаков\n\nТри кодировщика: M2D, с которой начиналась детская модель (220930), исходный "
+       "чекпойнт самообучения (221006) и сердечная модель. Признаки и классификатор одинаковые, люди вне выборки. Шум для проверки "
+       "устойчивости в самообучении не участвовал."),
+    code("step('cardio.probe', '--root', DATA, '--work', FW, '--out', f'{FD}/probe', '--encoders', f'as220930={DATA}/m2d', "
+         "f'as221006={FD}/audioset', f'heart={FD}/heart')\nreport()"),
+    md("## 5. Детская модель на сердечной M2D\n\nТот же рецепт, что у контроля: 5 частей по людям, 20 эпох; затем перенос между больницами."),
+    code(FOUNDATION_FINETUNE),
+    md("## 6. Результаты\n\n`foundation_report.zip` – цифры для разбора. `foundation_weights.zip` – сердечный кодировщик."),
+    code(FOUNDATION_FINISH),
+]
+
 for name, content in (("children", cells), ("adults", adult_cells), ("children_final", final_cells), ("students", student_cells),
-                      ("segmentation", segmentation_cells)):
+                      ("segmentation", segmentation_cells), ("foundation", foundation_cells)):
     out = ML / "notebooks" / f"{name}.ipynb"
     out.write_text(json.dumps({"cells": content, "metadata": {"accelerator": "GPU", "kernelspec": {"name": "python3", "display_name": "Python 3"},
                                                                "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5},
