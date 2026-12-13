@@ -37,12 +37,12 @@ MIN_CYCLE, MAX_CYCLE = 0.27, 2.0           # seconds: 30-220 beats a minute (chi
 ADULT_MIN_CYCLE = 0.4                      # adults: up to 150 a minute; their S1-S2 gap (0.3-0.4 s) must not pass for a beat
 
 
-def pool(workers: int):
+def pool(workers: int, initializer=None, initargs=()):
     """Worker processes started fresh ("spawn"), never forked: a forked child of a process that has used torch's thread pool hangs on
     its first torch call on Linux (it did on Kaggle, for ten hours). Windows spawns anyway."""
     import multiprocessing
     from concurrent.futures import ProcessPoolExecutor
-    return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"))
+    return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"), initializer=initializer, initargs=initargs)
 
 
 # ---------- labels

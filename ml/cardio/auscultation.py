@@ -10,6 +10,7 @@ Files in models/auscultation (python -m cardio.auscultation --export models/ausc
 """
 import argparse
 import json
+import os
 import pickle
 import shutil
 from dataclasses import dataclass
@@ -65,7 +66,9 @@ class Auscultation:
 
     @classmethod
     def load(cls, folder: Path) -> "Auscultation | None":
-        nets = sorted(folder.glob("segnet/fold*/model.pt"))
+        # one network by default: every reported number (CirCor out of fold, PhysioNet b/f) is that of a single fold network, and five
+        # cost five times the time on a CPU; HEARTAPI_SEGNETS asks for more
+        nets = sorted(folder.glob("segnet/fold*/model.pt"))[:int(os.environ.get("HEARTAPI_SEGNETS", "1"))]
         if nets:
             seg = SegNetEnsemble.load(nets)
         elif (folder / "segmentation.pkl").exists():
@@ -104,7 +107,7 @@ class Auscultation:
         return out
 
 
-def export(folder: Path, segmentation: Path, patients: Path, report: Path) -> dict:
+def export(folder: Path, segmentation: Path, patients: Path, report: Path, segnet: Path | None = None) -> dict:
     """The frame model as it is, and the loudness map fit on every development child with a murmur (features from the frame model's
     own out-of-fold cycles, as the server will compute them)."""
     import pandas as pd
@@ -114,13 +117,19 @@ def export(folder: Path, segmentation: Path, patients: Path, report: Path) -> di
     from .murmur_eval import FEATURES
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copy(segmentation, folder / "segmentation.pkl")
+    if segnet is not None:
+        for w in sorted(segnet.glob("fold*/model.pt")):
+            (folder / "segnet" / w.parent.name).mkdir(parents=True, exist_ok=True)
+            shutil.copy(w, folder / "segnet" / w.parent.name / "model.pt")
     t = pd.read_csv(patients).dropna(subset=["loud", *FEATURES])
     model = make_pipeline(StandardScaler(), LogisticRegression(C=0.5, class_weight="balanced", max_iter=2000))
     model.fit(t[FEATURES].to_numpy(), t["loud"].to_numpy())
     with open(folder / "loudness.pkl", "wb") as f:
         pickle.dump(model, f)
     r = json.loads(report.read_text())
-    metrics = {"segmentation": "logistic baseline (cardio.segment), CirCor CV S1 F1 0.918, S2 F1 0.907",
+    seg_name = ("SegNet, 5 fold networks: CirCor CV S1 F1 0.966, S2 0.975; PhysioNet b/f (never learnt from) 0.890 / 0.850"
+                if segnet is not None else "logistic baseline (cardio.segment), CirCor CV S1 F1 0.918, S2 F1 0.907")
+    metrics = {"segmentation": seg_name,
                "loudness": {"children": int(len(t)), "ums": r["loud"]["ums"], "ums_ci95": r["loud"]["ums_ci95"],
                             "states": r.get("states")}}
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=1))
@@ -133,8 +142,9 @@ def main() -> None:
     ap.add_argument("--segmentation", type=Path, default=Path("runs/segmentation/baseline_model.pkl"))
     ap.add_argument("--patients", type=Path, default=Path("runs/murmur/patients_lr.csv"))
     ap.add_argument("--report", type=Path, default=Path("runs/murmur/report_lr.json"))
+    ap.add_argument("--segnet", type=Path, help="SegNet's run (fold*/model.pt): the server then segments with it")
     a = ap.parse_args()
-    print(json.dumps(export(a.export, a.segmentation, a.patients, a.report), indent=1))
+    print(json.dumps(export(a.export, a.segmentation, a.patients, a.report, a.segnet), indent=1))
 
 
 if __name__ == "__main__":

@@ -153,7 +153,7 @@ def test_training_crops_keep_children_first():
     assert (m[y[:, 0] == sg.SYS] == sg.IGNORE).all()                    # no murmur is learnt from the adults' recordings
 
 
-def test_auscultation_takes_segnet_when_its_weights_are_there(tmp_path):
+def test_auscultation_takes_segnet_when_its_weights_are_there(tmp_path, monkeypatch):
     import torch
     from cardio.auscultation import Auscultation, SegNetEnsemble
     from cardio.segment_net import SegNet
@@ -162,7 +162,9 @@ def test_auscultation_takes_segnet_when_its_weights_are_there(tmp_path):
         d.mkdir(parents=True)
         torch.save(SegNet().state_dict(), d / "model.pt")
     a = Auscultation.load(tmp_path)
-    assert isinstance(a.seg, SegNetEnsemble) and len(a.seg.nets) == 2
+    assert isinstance(a.seg, SegNetEnsemble) and len(a.seg.nets) == 1             # one by default: the measured quality
+    monkeypatch.setenv("HEARTAPI_SEGNETS", "2")
+    assert len(Auscultation.load(tmp_path).seg.nets) == 2
     out = a({"r": np.random.default_rng(0).standard_normal(2000 * 8).astype(np.float32)}, child=True)
     assert set(out) == {"beats", "pulse_bpm", "rr_cv", "murmur_loud_probability"}
     assert Auscultation.load(tmp_path / "nothing") is None
