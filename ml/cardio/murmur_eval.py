@@ -10,7 +10,6 @@ murmur only: a "normal" class would make it look better than it is.
 """
 import argparse
 import json
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -171,7 +170,7 @@ def main() -> None:
                 posts.update({k.replace("__", "/"): z[k] for k in z.files})
         rec = rec[rec.rec_id.isin(posts)]
     items = [(r.rec_id, r.wav, a.states, posts.get(r.rec_id)) for r in rec.itertuples()]
-    with ProcessPoolExecutor(a.workers) as ex:
+    with sg.pool(a.workers) as ex:
         measured = pd.DataFrame(ex.map(measure, items, chunksize=8))
     table = rec.merge(measured, on="rec_id")
     per_patient = table.groupby("patient").apply(fused, include_groups=False).dropna(how="all")

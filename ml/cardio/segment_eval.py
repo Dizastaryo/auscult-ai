@@ -6,7 +6,6 @@ mostly adults). The frame model is the logistic baseline (segment.envelopes) or 
 """
 import argparse
 import json
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +34,7 @@ def prepare(item) -> tuple[str, np.ndarray, np.ndarray]:
 
 
 def features(items: pd.DataFrame, workers: int) -> dict:
-    with ProcessPoolExecutor(workers) as ex:
+    with sg.pool(workers) as ex:
         return {r: (f, y) for r, f, y in ex.map(prepare, zip(items.rec_id, items.wav, items.labels), chunksize=16)}
 
 
@@ -94,12 +93,12 @@ def run(data: dict, model, prior, recs, workers: int) -> pd.DataFrame:
     for r in recs:
         f, y = data[r]
         items.append((r, model.predict_proba(f.astype(np.float32)), prior, y))
-    with ProcessPoolExecutor(workers) as ex:
+    with sg.pool(workers) as ex:
         return pd.DataFrame(ex.map(judge, items, chunksize=8))
 
 
 def judge_posteriors(items: list[tuple], workers: int) -> pd.DataFrame:
-    with ProcessPoolExecutor(workers) as ex:
+    with sg.pool(workers) as ex:
         return pd.DataFrame(ex.map(judge, items, chunksize=8))
 
 

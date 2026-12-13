@@ -7,7 +7,6 @@ irregular rhythm (atrial fibrillation and others): an external check on adults, 
 import argparse
 import json
 import pickle
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -44,7 +43,7 @@ def main() -> None:
     files = {p.name: p for p in a.root.rglob("*_PCG.wav")}
     m["wav"] = [files.get(Path(str(p).replace("\\", "/")).name) for p in m.path]
     m = m[m.wav.notna()]
-    with ProcessPoolExecutor(a.workers) as ex:
+    with sg.pool(a.workers) as ex:
         got = pd.DataFrame(ex.map(one, [(r.rec_id, r.wav, a.model) for r in m.itertuples()], chunksize=8))
     t = m.merge(got, on="rec_id")
     a.out.mkdir(parents=True, exist_ok=True)
