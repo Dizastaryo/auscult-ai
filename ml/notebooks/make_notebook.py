@@ -408,8 +408,47 @@ foundation_cells = [
     code(FOUNDATION_FINISH),
 ]
 
+HEART_TEACHER = """# учитель: детская модель на сердечной M2D из запуска фундаментальной модели, подключённого как Input
+found = sorted(pathlib.Path("/kaggle/input").rglob("heart_zoom/fold0/model.pt"))
+assert found, "Нет учителя: справа Add Input -> Your Work -> Notebooks -> ноутбук фундаментальной модели (последняя версия)"
+TEACHER = str(found[0].parents[1])
+print("учитель:", TEACHER, sorted(p.parent.name for p in pathlib.Path(TEACHER).glob("fold*/model.pt")))
+assert len(list(pathlib.Path(TEACHER).glob("fold*/model.pt"))) == 5, "у учителя должно быть 5 частей\""""
+
+HEART_STUDENT = """# Правило, записанное ДО запуска: ученика проверяем на закрытом тесте один раз и ничего после этого не меняем.
+train("children_student", "--teacher", TEACHER, "--backbone", "cnn24", "--epochs", 40, "--batch", 24, module="cardio.distill")
+step("cardio.evaluate", "--root", DATA, "--run", f"{RUN}/children_student", "--final")
+step("cardio.types", "--root", DATA, "--run", f"{RUN}/children_student")
+print(compare("children_student"))
+report()"""
+
+HEART_STUDENT_FINISH = """with zipfile.ZipFile(pathlib.Path(RUN).parent / f"{NAME}_weights.zip", "w") as z:     # ученик маленький: несколько МБ
+    for f in pathlib.Path(RUN, "children_student").rglob("*"):
+        if f.suffix in (".pt", ".json"):
+            z.write(f, f.relative_to(RUN))
+!ls -la {RUN}/.."""
+
+heart_student_cells = [
+    md("# Быстрая детская сеть от сердечной M2D (дистилляция)\n\n"
+       "Маленькая сеть `cnn24` (та, что работает на сервере) учится у детской модели на сердечной M2D. Учитель части k учит "
+       "ученика части k на тех же людях, часть k не видит никто из них. Затем ученик один раз проверяется на закрытом тесте.\n\n"
+       "Справа **Add Input → Your Work → Notebooks** → ноутбук фундаментальной модели (последняя версия). Затем *GPU T4 x2*, "
+       "Internet *On*, *Save Version → Save & Run All*. Около 1,5 часа."),
+    code(SETUP.format(bundle=bundle(), name="heart_student")),
+    code(HELPERS),
+    code(HEART_TEACHER),
+    md("## 1. Тесты, данные, проверка, что закрытый тест тот же"),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\nstep('cardio.download', '--root', DATA, '--set', 'children')\n"
+         "step('cardio.manifest', '--root', DATA, '--cache')"),
+    code(LOCKED),
+    md("## 2. Ученик, затем один раз закрытый тест"),
+    code(HEART_STUDENT),
+    md("## 3. Результаты\n\n`heart_student_report.zip` – цифры. `heart_student_weights.zip` – веса ученика для сервера."),
+    code(HEART_STUDENT_FINISH),
+]
+
 for name, content in (("children", cells), ("adults", adult_cells), ("children_final", final_cells), ("students", student_cells),
-                      ("segmentation", segmentation_cells), ("foundation", foundation_cells)):
+                      ("segmentation", segmentation_cells), ("foundation", foundation_cells), ("heart_student", heart_student_cells)):
     out = ML / "notebooks" / f"{name}.ipynb"
     out.write_text(json.dumps({"cells": content, "metadata": {"accelerator": "GPU", "kernelspec": {"name": "python3", "display_name": "Python 3"},
                                                                "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5},
