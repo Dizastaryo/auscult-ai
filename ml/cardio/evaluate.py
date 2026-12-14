@@ -72,7 +72,9 @@ def main() -> None:
            "oof": describe(scored, murmur_thr, a.bootstrap)}
     df, jobs = read_manifest(a.root), []
     if a.transfer:
-        jobs.append(("transfer", df[df.dataset.isin(json.loads((a.run / "args.json").read_text())["exclude"])]))
+        # the hidden hospital's development part only: the locked-test children stay locked even from a model that never saw their hospital
+        hidden = json.loads((a.run / "args.json").read_text())["exclude"]
+        jobs.append(("transfer", df[df.dataset.isin(hidden) & (df.fold != "test")]))
     if a.final:
         jobs.append(("test", df[df.fold == "test"]))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
