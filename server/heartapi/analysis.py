@@ -123,19 +123,21 @@ class Analyzer:
                 heard = None
                 if branch == Branch.child:
                     child, attention = await asyncio.to_thread(e.child, usable)
-                    if e.auscultation is not None:
-                        heard = await asyncio.to_thread(e.auscultation, usable, True)
                 else:
                     adult = await asyncio.to_thread(e.adult, usable)
+                if e.auscultation is not None:        # beats, pulse, the murmur's loudness (children) and how clean each recording is
+                    heard = await asyncio.to_thread(e.auscultation, usable, branch == Branch.child)
         finally:
             self.waiting -= 1
 
         recordings = [Recording(site=sites[i] if sites else None, duration_s=round(d.duration, 1), sample_rate=d.rate,
-                                quality=d.quality, used=d.usable, attention=attention.get(f"r{i}", [])) for i, d in enumerate(decoded)]
+                                quality=d.quality, used=d.usable, attention=attention.get(f"r{i}", []),
+                                clarity=((heard or {}).get("clarity") or {}).get(f"r{i}")) for i, d in enumerate(decoded)]
         urgent = [s for s in symptoms if s in URGENT]
         answer = Analysis(id=uuid.uuid4().hex, created_at=datetime.now(timezone.utc), models=e.versions(), branch=branch,
                           age_years=round(age_months / 12, 1), reliability=reliability, urgent=bool(urgent), urgent_reasons=urgent, symptoms=symptoms,
-                          recordings=recordings, child=child, adult=adult, heard=heard, seconds=round(time.perf_counter() - started, 2))
+                          recordings=recordings, child=child, adult=adult, heard=heard, seconds=round(time.perf_counter() - started, 2),
+                          recording_quality=(heard or {}).get("recording_quality"))
         return Outcome(answer, decoded, [envelope(d.signal) for d in decoded])
 
 

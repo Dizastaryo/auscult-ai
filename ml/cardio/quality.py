@@ -29,6 +29,15 @@ from . import murmur as mm
 from . import segment as sg
 
 FEATURES = ["consistency", "sync_snr_db", "floor_db", "seg_conf", "coverage", "hf_share_db"]
+# The rule (runs/quality, GitHub compute workflow): beat consistency alone. Together the six measures add nothing (out of fold:
+# 0.835 against 0.827 for noise, 0.817 against 0.814 for the cardiologists' "cannot judge"). Below 0.55 a recording is poor: 7% of the
+# clean recordings with a clear answer, 68% of the answers made unclear by noise at 0 dB, 46% at 5 dB.
+POOR_BELOW = 0.55
+
+
+def judge(consistency: float | None) -> str:
+    """"good" or "poor"; fewer than three whole beats is poor."""
+    return "good" if consistency is not None and np.isfinite(consistency) and consistency >= POOR_BELOW else "poor"
 HEART_HZ = (25.0, 400.0)
 MID_DIASTOLE = slice(mm.EDGES[3] + 8, mm.EDGES[3] + 24)        # the middle half of diastole: after S2's tail, before the next S1
 S1_BINS = slice(mm.EDGES[0], mm.EDGES[1])

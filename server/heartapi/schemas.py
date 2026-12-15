@@ -67,6 +67,8 @@ class Recording(BaseModel):
     quality: list[Quality]
     used: bool
     attention: list[float] = Field(default_factory=list, description="0..1 over the recording, 100 bins: where the network listened")
+    clarity: float | None = Field(default=None, description="how alike its beats are, -1..1 (cardio.quality); below 0.55 the recording "
+                                                            "is poor: noise, rubbing, movement")
 
 
 class Defect(BaseModel):
@@ -121,6 +123,8 @@ class Analysis(BaseModel):
     adult: AdultResult | None = None
     heard: dict | None = Field(default=None, description="children: beats found, pulse, beat-to-beat variation, the murmur's loudness "
                                                          "(probability of Levine III/VI and above); cardio.auscultation")
+    recording_quality: str | None = Field(default=None, description="good or poor (cardio.quality, by the median clarity): tells an "
+                                                                    "unclear answer from a noisy recording from one from a borderline sound")
     seconds: float
 
 

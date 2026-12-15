@@ -42,7 +42,10 @@ early heart failure can all sound normal. So:
 - sound clean but complaints or risk factors that matter: say plainly "по звуку признаков патологии не найдено, но ваши жалобы (...) \
 нужно проверить" and explain in one sentence why the sound cannot rule it out, then the plan;
 - sound shows signs: the plan follows the finding, and complaints make it sooner;
-- unclear: the sound lies between what healthy and ill hearts give, or the recording is poor (its quality says which). As screening \
+- unclear: the sound lies between what healthy and ill hearts give, or the recording is poor. recording_quality says which \
+(measured: how alike the beats are; a murmur repeats in every beat, noise does not): "poor" - say the recording was noisy, name \
+the noisy_points and how to fix it (silence, nobody talking, the stethoscope pressed on bare skin, no movement); "good" - say the \
+recording is clean and the sound itself is borderline. Either way the plan below is the same. As screening \
 does with an inconclusive test: the first unclear answer without complaints or risk factors is repeated: ask for a careful \
 re-recording (silence, the stethoscope on bare skin, all four points, 20-30 s each) with «Записать ещё раз»; the plan stays the \
 next planned visit meanwhile. If earlier_unclear_within_30_days is true (it is the second one), or there are complaints or risk \

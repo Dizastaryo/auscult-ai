@@ -719,3 +719,27 @@ def test_a_second_unclear_answer_is_found(world):
         assert earlier_unclear(s, u.id, p.id, t)
         assert not earlier_unclear(s, u.id, p.id, t, exclude=recent.id)               # this very result does not count
         assert earlier_unclear(s, u.id, q.id, t) and not earlier_unclear(s, u.id, None, t)
+
+
+def test_an_unclear_answer_says_whether_the_recording_or_the_sound_was_the_reason():
+    """cardio.quality via chats.brief and chats.fallback_explain: a noisy recording names its points and asks for a better one; a clean
+    one says the sound itself is borderline. The plan does not depend on it."""
+    from datetime import datetime, timezone
+    from heartapi.chats import FALLBACK_EXPLAIN, brief, fallback_explain
+    from heartapi.i18n import KK
+    from heartapi.schemas import Analysis, ChildResult, Quality, Recording, Reliability, Site, Zone
+    def analysis(clarity, quality):
+        recs = [Recording(site=s, duration_s=20.0, sample_rate=4000, quality=[Quality.ok], used=True, clarity=c)
+                for s, c in zip((Site.AV, Site.MV), clarity)]
+        return Analysis(id="x", created_at=datetime.now(timezone.utc), models={}, branch="child", age_years=6.0,
+                        reliability=Reliability.normal, urgent=False, urgent_reasons=[], recordings=recs, seconds=1.0,
+                        child=ChildResult(verdict=Zone.unclear, score=0.4, murmur_probability=0.3, unreadable_probability=0.0, defect=None),
+                        recording_quality=quality)
+    b = brief(analysis([0.31, 0.9], "poor"))
+    assert b["recording_quality"] == "poor" and b["noisy_points"] == ["AV"]
+    assert brief(analysis([0.8, 0.9], "good"))["noisy_points"] == []
+    assert "recording_quality" not in brief(analysis([None, None], None))           # no segmentation model: nothing claimed
+    assert fallback_explain("unclear", "poor") == FALLBACK_EXPLAIN["unclear_noisy"]
+    assert fallback_explain("unclear", "good") == FALLBACK_EXPLAIN["unclear_clean"]
+    assert fallback_explain("unclear", None) == FALLBACK_EXPLAIN["unclear"] and fallback_explain("signs", "poor") == FALLBACK_EXPLAIN["signs"]
+    assert FALLBACK_EXPLAIN["unclear_noisy"] in KK and FALLBACK_EXPLAIN["unclear_clean"] in KK

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from cardio.config import SAMPLE_RATE
+from cardio.quality import judge as judge_clarity
 
 from .analysis import MAX_BYTES, MAX_FILES, Refusal, overall, parse_list
 from . import clinical
@@ -478,6 +479,11 @@ def brief(a: Analysis) -> dict:
     out = {"verdict": overall(a), "model": t("детская") if a.branch.value == "child" else t("взрослая"), "reliability": a.reliability.value,
            "urgent_symptoms": [s.value for s in a.urgent_reasons],
            "recordings": [{"site": r.site.value if r.site else None, "used": r.used, "quality": [q.value for q in r.quality]} for r in a.recordings]}
+    if a.recording_quality:
+        # how clean the recordings are (cardio.quality): an unclear answer from noise asks for a better recording of these points
+        out["recording_quality"] = a.recording_quality
+        out["noisy_points"] = [r.site.value if r.site else f"#{i + 1}" for i, r in enumerate(a.recordings)
+                               if r.used and judge_clarity(r.clarity) == "poor"]
     if a.child:
         out["child"] = {"verdict": a.child.verdict.value, "murmur_heard": a.child.murmur_probability >= 0.5,
                         "resembles": a.child.defect.code if a.child.defect else None}
@@ -504,9 +510,18 @@ def card(r: Result) -> dict:
     return out
 
 
+def fallback_explain(verdict: str, recording_quality: str | None) -> str:
+    """The prepared text when the assistant is not there; an unclear answer says whether the recording or the sound was the reason."""
+    if verdict == "unclear" and recording_quality in ("good", "poor"):
+        return t(FALLBACK_EXPLAIN["unclear_noisy" if recording_quality == "poor" else "unclear_clean"])
+    return t(FALLBACK_EXPLAIN[verdict])
+
+
 FALLBACK_EXPLAIN = {
     "no_signs": "Модель не услышала признаков, которые требуют проверки сердца. Это не гарантия: если появятся одышка, обмороки или боль в груди, обратитесь к врачу.",
     "unclear": "Звук оказался на границе: по нему нельзя уверенно сказать ни «есть признаки», ни «признаков нет», или запись недостаточно чистая. Запишите ещё раз в тишине, плотно прижав стетоскоп к коже, по 20–30 секунд в каждой из четырёх точек. Если снова будет «неясно» или есть жалобы, покажитесь врачу в ближайшие недели.",
+    "unclear_noisy": 'Запись получилась шумной: удары сердца на ней плохо отличаются от посторонних звуков, поэтому нельзя уверенно сказать ни «есть признаки», ни «признаков нет». О сердце это ничего плохого не говорит. Запишите ещё раз: в тишине, без разговоров, стетоскоп плотно на голую кожу, не двигаясь, по 20–30 секунд в каждой из четырёх точек. Если снова будет «неясно» или есть жалобы, покажитесь врачу в ближайшие недели.',
+    "unclear_clean": 'Запись чистая, но сам звук оказался на границе: по нему нельзя уверенно сказать ни «есть признаки», ни «признаков нет». Запишите ещё раз так же внимательно, по 20–30 секунд в каждой из четырёх точек. Если снова будет «неясно» или есть жалобы, покажитесь врачу в ближайшие недели.',
     "signs": "Модель услышала признаки, которые стоит показать кардиологу. Это не диагноз: точно скажет только осмотр и УЗИ сердца. Запишитесь к врачу в ближайшие недели и возьмите отчёт.",
     "urgent": "Вы отметили опасный симптом. Не ждите результатов проверки: позвоните 103.",
 }
@@ -815,7 +830,7 @@ async def recordings(chat_id: str, request: Request, files: list[UploadFile] = F
         out = [message_out(m) for m in rows]
     if explain == "later":
         return {"messages": out, "explain": True}
-    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=t(FALLBACK_EXPLAIN[verdict]))}
+    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=fallback_explain(verdict, a.recording_quality))}
 
 
 @router.post("/chats/{chat_id}/explain")
@@ -827,6 +842,8 @@ async def explain_result(chat_id: str, request: Request, user: User = Depends(cu
         rows = [m for m in c.messages if m.llm]
         last = rows[-1] if rows else None
         verdict = c.verdict or "unclear"
+        latest = s.scalars(select(Result).where(Result.chat_id == c.id).order_by(Result.created_at.desc()).limit(1)).first()
+        quality = (latest.analysis or {}).get("recording_quality") if latest else None
         waiting = last is not None and last.role == "user" and last.llm[-1]["role"] == "system"
         last_id, new = (last.id, list(last.llm)) if waiting else (None, [])
     if not waiting:
@@ -837,7 +854,7 @@ async def explain_result(chat_id: str, request: Request, user: User = Depends(cu
             rows = [m for m in own_chat(s, user, chat_id).messages if m.llm]
             if rows[-1].id != last_id:
                 return {"messages": []}
-        return {"messages": await run_turn(request, user, chat_id, new, fallback=t(FALLBACK_EXPLAIN[verdict]))}
+        return {"messages": await run_turn(request, user, chat_id, new, fallback=fallback_explain(verdict, quality))}
 
 
 # ---------- results
