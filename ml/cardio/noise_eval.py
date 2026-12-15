@@ -16,7 +16,7 @@ import torch
 
 from . import dsp, metrics
 from .evaluate import finished_folds
-from .foundation import unit
+from .foundation import HELD_NOISE, unit
 from .model import HeartNet
 from .probe import bootstrap, noise_track, noisy
 from .train import load_signals, predict, read_manifest
@@ -24,9 +24,13 @@ from .train import load_signals, predict, read_manifest
 SNRS = (None, 10, 5, 0)
 
 
-def clips(folder: Path) -> list[np.ndarray]:
+def clips(folder: Path, part: str = "test") -> list[np.ndarray]:
+    """Noise recordings under `folder`: "test" the held-out ones (ESC-50 fold 5, FSDD george and lucas), "train" the others."""
     out = []
-    for p in sorted(folder.rglob("*.wav")):
+    dirs = [folder / d for d in ("esc50", "fsdd", "nonheart") if (folder / d).exists()] or [folder]   # never the heart recordings of a data root
+    for p in sorted(q for d in dirs for q in d.rglob("*.wav")):
+        if "__MACOSX" in p.parts or (HELD_NOISE.search(p.as_posix()) is not None) != (part == "test"):
+            continue
         x, sr = sf.read(p, dtype="float32", always_2d=True)
         c = dsp.condition(x.mean(axis=1), sr)
         if np.sqrt(np.mean(c.astype(np.float64) ** 2)) > 1e-4:
@@ -37,7 +41,7 @@ def clips(folder: Path) -> list[np.ndarray]:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, default=Path("data"))
-    p.add_argument("--noise", type=Path, required=True, help="folder of held-out noise recordings")
+    p.add_argument("--noise", type=Path, required=True, help="folder with noise recordings: only the held-out ones are used")
     p.add_argument("--runs", nargs="+", required=True, help="name=run folder with fold*/model.pt")
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--bootstrap", type=int, default=2000)

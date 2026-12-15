@@ -447,8 +447,61 @@ heart_student_cells = [
     code(HEART_STUDENT_FINISH),
 ]
 
+ROBUST_INPUTS = """# учитель (детская модель на сердечной M2D) и прошлый ученик (для сравнения) из прошлых запусков, подключённых как Input
+inp = pathlib.Path("/kaggle/input")
+teacher = sorted(inp.rglob("heart_zoom/fold0/model.pt"))
+previous = [p for p in sorted(inp.rglob("children_student/fold0/model.pt")) if "heart_student" in p.parts]
+assert teacher, "Нет учителя: Add Input -> Your Work -> Notebooks -> ноутбук фундаментальной модели"
+assert previous, "Нет прошлого ученика: Add Input -> Your Work -> Notebooks -> ноутбук heart_student"
+TEACHER, PREVIOUS = str(teacher[0].parents[1]), str(previous[0].parents[1])
+print("учитель:", TEACHER)
+print("прошлый ученик:", PREVIOUS)"""
+
+ROBUST_STUDENT = """# Правило, записанное ДО запуска. Новый ученик заменяет прошлого, если
+#   1) по кросс-валидации его AUROC на CirCor и на ZCHSound не ниже прошлого больше чем на 0,01, и
+#   2) при отложенном шуме 5 дБ он лучше хотя бы на одном наборе (нижняя граница 95% интервала разницы выше нуля).
+# Закрытый тест открывается один раз, только для отчёта и гарантии, в решении не участвует.
+train("robust_student", "--teacher", TEACHER, "--backbone", "cnn24", "--epochs", 40, "--batch", 24,
+      "--noise", DATA, "--noise-share", 0.5, "--snr-low", 0, "--snr-high", 20, module="cardio.distill")
+step("cardio.evaluate", "--root", DATA, "--run", f"{RUN}/robust_student", "--final")
+step("cardio.types", "--root", DATA, "--run", f"{RUN}/robust_student")
+print(compare("robust_student"))
+report()"""
+
+ROBUST_NOISE = """step("cardio.noise_eval", "--root", DATA, "--noise", DATA, "--runs", f"previous={PREVIOUS}", f"robust={RUN}/robust_student",
+     "--out", f"{RUN}/noise")
+report()"""
+
+ROBUST_FINISH = """with zipfile.ZipFile(pathlib.Path(RUN).parent / f"{NAME}_weights.zip", "w") as z:
+    for f in pathlib.Path(RUN, "robust_student").rglob("*"):
+        if f.suffix in (".pt", ".json"):
+            z.write(f, f.relative_to(RUN))
+!ls -la {RUN}/.."""
+
+robust_cells = [
+    md("# Быстрая детская сеть, устойчивая к шуму (дистилляция с шумоподавлением)\n\n"
+       "Учитель (детская модель на сердечной M2D) слушает чистую запись, ученик `cnn24` ту же запись с бытовым шумом или речью "
+       "(половина фрагментов, 0–20 дБ), и учится давать ответ учителя по шумной записи. Шум для обучения: ESC-50 части 1–4 и "
+       "дикторы FSDD, кроме двух; ESC-50 часть 5 и дикторы george, lucas только для проверки.\n\n"
+       "Справа **Add Input → Your Work → Notebooks**: ноутбук фундаментальной модели и ноутбук heart_student (оба последней версии). "
+       "Затем *GPU T4 x2*, Internet *On*, *Save Version → Save & Run All*. Около 2 часов."),
+    code(SETUP.format(bundle=bundle(), name="robust_student")),
+    code(HELPERS),
+    code(ROBUST_INPUTS),
+    md("## 1. Тесты, данные, шум, проверка закрытого теста"),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\nstep('cardio.download', '--root', DATA, '--set', 'children')\n"
+         "step('cardio.download', '--root', DATA, '--set', 'noise')\nstep('cardio.manifest', '--root', DATA, '--cache')"),
+    code(LOCKED),
+    md("## 2. Ученик с шумоподавлением, затем один раз закрытый тест"),
+    code(ROBUST_STUDENT),
+    md("## 3. Отложенный шум: прошлый ученик против нового\n\nКаждый ребёнок оценён моделью своей части; шум одинаковый для обеих сетей."),
+    code(ROBUST_NOISE),
+    md("## 4. Результаты\n\n`robust_student_report.zip` – цифры. `robust_student_weights.zip` – веса нового ученика."),
+    code(ROBUST_FINISH),
+]
+
 for name, content in (("children", cells), ("adults", adult_cells), ("children_final", final_cells), ("students", student_cells),
-                      ("segmentation", segmentation_cells), ("foundation", foundation_cells), ("heart_student", heart_student_cells)):
+                      ("segmentation", segmentation_cells), ("foundation", foundation_cells), ("heart_student", heart_student_cells), ("robust_student", robust_cells)):
     out = ML / "notebooks" / f"{name}.ipynb"
     out.write_text(json.dumps({"cells": content, "metadata": {"accelerator": "GPU", "kernelspec": {"name": "python3", "display_name": "Python 3"},
                                                                "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5},

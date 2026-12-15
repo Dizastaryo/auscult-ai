@@ -147,3 +147,34 @@ def test_the_probe_classifies_out_of_fold_and_compares_in_pairs():
     track = probe.noise_track("circor/1_AV", 5000, [np.ones(700, np.float32), -np.ones(300, np.float32)])
     assert len(track) == 5000 and abs(np.mean(track ** 2) - 1) < 1e-4
     assert np.array_equal(track, probe.noise_track("circor/1_AV", 5000, [np.ones(700, np.float32), -np.ones(300, np.float32)]))
+
+
+def test_denoising_distillation_gives_the_teacher_the_clean_crop():
+    from cardio.config import BAG, WINDOW
+    from cardio.distill import NoisyBags
+    from cardio.train import outputs
+    b = pd.DataFrame({"patient": ["p"], "dataset": ["circor"], "stratum": ["s"], "pathology": [1], "weight": [1.0], "type": [-1],
+                      "recs": [["r"]], "murmurs": [[1]]})
+    signals = {"r": np.random.default_rng(0).normal(0, 1, 3 * WINDOW).astype(np.float32)}
+    x, *_ = NoisyBags(b, signals, 0, [np.ones(WINDOW, np.float32)], share=1.0, snr=(20.0, 20.0))[0]
+    assert x.shape == (2, BAG, WINDOW)
+    for j in range(BAG):                                            # noisy = clean at unit power + noise 20 dB lower
+        assert np.allclose(x[1, j].numpy() - fd.unit(x[0, j].numpy()), 0.1, atol=1e-4)
+
+    class Spy(torch.nn.Module):
+        def bag(self, v):
+            self.seen = v
+            return v.sum()
+    student, teacher = Spy(), Spy()
+    outputs(student, teacher, x[None])
+    assert torch.equal(student.seen, x[None, 1]) and torch.equal(teacher.seen, x[None, 0])
+
+
+def test_noise_is_taken_from_noise_folders_only(tmp_path):
+    from cardio.noise_eval import clips
+    _wav(tmp_path / "circor" / "5-1000_AV.wav", 1, 1)                # a heart recording, even with a held-out-like name
+    _wav(tmp_path / "esc50" / "ESC-50-x" / "audio" / "5-1-A-1.wav", 1, 2)
+    _wav(tmp_path / "esc50" / "ESC-50-x" / "audio" / "1-1-A-1.wav", 1, 3)
+    _wav(tmp_path / "fsdd" / "f" / "recordings" / "0_lucas_0.wav", 1, 4)
+    _wav(tmp_path / "fsdd" / "f" / "recordings" / "0_theo_0.wav", 1, 5)
+    assert len(clips(tmp_path, "test")) == 2 and len(clips(tmp_path, "train")) == 2

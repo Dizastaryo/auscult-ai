@@ -156,11 +156,16 @@ def param_groups(model, lr: float, decay: float):
 
 
 def outputs(model, teacher, x):
+    """x [B, BAG, WINDOW]; or [B, 2, BAG, WINDOW] from cardio.distill.NoisyBags: the clean crops for the teacher, the same crops with noise
+    for the student, which so learns to give the teacher's clean answer from a noisy recording."""
+    clean = x
+    if x.ndim == 4:
+        clean, x = x[:, 0], x[:, 1]
     out = model.bag(x)
     if teacher is None:
         return out
     with torch.no_grad():
-        return out, teacher.bag(x)
+        return out, teacher.bag(clean)
 
 
 def fit(model, ds, weights: np.ndarray, per_epoch: int, criterion, a, fold: int, out: Path, device, teacher=None):

@@ -71,7 +71,7 @@ def _archive(url: str, root: Path, name: str, digest: str | None = None) -> None
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, default=Path("data"))
-    p.add_argument("--set", choices=("children", "adults", "physionet2016", "foundation"), required=True)
+    p.add_argument("--set", choices=("children", "adults", "physionet2016", "foundation", "noise"), required=True)
     a = p.parse_args()
     a.root.mkdir(parents=True, exist_ok=True)
     _archive(M2D_ZIP, a.root, "m2d")
@@ -81,6 +81,9 @@ def main() -> None:
     elif a.set == "foundation":
         _archive(M2D_FULL_ZIP, a.root, "m2d_full")
         _archive(BMDHS_ZIP, a.root, "bmdhs")
+        _archive(ESC50_ZIP, a.root, "esc50")
+        _archive(FSDD_ZIP, a.root, "fsdd")
+    elif a.set == "noise":
         _archive(ESC50_ZIP, a.root, "esc50")
         _archive(FSDD_ZIP, a.root, "fsdd")
     elif a.set == "physionet2016":

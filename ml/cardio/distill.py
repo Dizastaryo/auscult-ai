@@ -12,6 +12,7 @@ import json
 from functools import partial
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -62,9 +63,31 @@ def load_teacher(run: Path, fold: int, device, net=HeartNet):
     return m.to(device).eval()
 
 
+class NoisyBags(Bags):
+    """Denoising distillation: every crop twice, clean for the teacher and, with probability `share`, with household noise or speech at a
+    random 0-20 dB for the student. The noise is the training part only (cardio.noise_eval keeps the held-out part for the test)."""
+
+    def __init__(self, b, signals, seed: int, noise: list[np.ndarray], share: float, snr: tuple[float, float]):
+        super().__init__(b, signals, seed)
+        self.noise, self.share, self.snr = noise, share, snr
+
+    def __getitem__(self, i):
+        from .foundation import Corpus, unit
+        x, *rest = super().__getitem__(i)
+        rng = np.random.default_rng((self.seed, self.epoch, i, int(torch.randint(1 << 31, ())), 1))
+        noisy = x.clone()
+        for j in range(len(x)):
+            if rng.random() < self.share:
+                c = self.noise[int(rng.integers(len(self.noise)))]
+                n = Corpus.crop(c, 0, len(c), rng, pad=True)
+                noisy[j] = torch.from_numpy(unit(x[j].numpy()) + n * np.float32(10 ** (-rng.uniform(*self.snr) / 20)))
+        return torch.stack([x, noisy]), *rest
+
+
 def children_parts(df, signals, fold: int, a):
     tr = bags(df[df.fold != str(fold)])
-    return (HeartNet, Bags(tr, signals, a.seed + fold), sampling_weights(tr),
+    ds = NoisyBags(tr, signals, a.seed + fold, a.noise_clips, a.noise_share, (a.snr_low, a.snr_high)) if a.noise_clips else Bags(tr, signals, a.seed + fold)
+    return (HeartNet, ds, sampling_weights(tr),
             partial(distill_loss, defect_weight=type_weights(tr), alpha=a.alpha, t=a.temperature), predict)
 
 
@@ -110,13 +133,23 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--folds", type=int, nargs="*", default=list(range(CV_FOLDS)))
+    p.add_argument("--noise", type=Path, help="children: folder with noise recordings for denoising distillation (training part only)")
+    p.add_argument("--noise-share", type=float, default=0.5, help="share of the student's crops that get noise")
+    p.add_argument("--snr-low", type=float, default=0.0)
+    p.add_argument("--snr-high", type=float, default=20.0)
     a = p.parse_args()
+    a.noise_clips = []
+    if a.noise is not None:
+        from .noise_eval import clips
+        a.noise_clips = clips(a.noise, part="train")
+        print(f"denoising distillation: {len(a.noise_clips)} noise clips, {a.noise_share:.0%} of the crops, {a.snr_low:g}-{a.snr_high:g} dB", flush=True)
     a.bags = a.bags if a.bags is not None else (1200 if a.task == "adults" else 2400)
     missing = [k for k in a.folds if not (a.teacher / f"fold{k}" / "model.pt").exists()]
     if missing:
         raise SystemExit(f"teacher has no weights for folds {missing}")
     a.out.mkdir(parents=True, exist_ok=True)
-    (a.out / "args.json").write_text(json.dumps({**vars(a), "folds": None, "exclude": []}, default=str, indent=1))
+    (a.out / "args.json").write_text(json.dumps({**{k: v for k, v in vars(a).items() if k != "noise_clips"}, "folds": None, "exclude": [],
+                                                 "noise_clips": len(a.noise_clips)}, default=str, indent=1))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if a.task == "adults":
         df = adult.read(a.root)
