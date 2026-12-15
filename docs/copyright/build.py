@@ -45,6 +45,12 @@ PEOPLE = {"authors": "[ФИО автора полностью]", "holder": "[П�
           "city": "[Город]", "supervisor": "[ФИО научного руководителя, если соавтор]"}
 
 
+def count(n: int, one: str, few: str, many: str) -> str:
+    """A number with its Russian noun: 1 файл, 93 файла, 17 261 строка, 246 страниц."""
+    word = one if n % 10 == 1 and n % 100 != 11 else few if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else many
+    return f"{n:,}".replace(",", "\u00a0") + " " + word
+
+
 def people() -> dict:
     f = Path(__file__).with_name("people.json")
     return {**PEOPLE, **(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {})}
@@ -139,7 +145,8 @@ def listing(parts, who: dict) -> Path:
     y -= 30
     for label, value in [("Версия", VERSION), ("Автор", who["authors"]), ("Правообладатель", who["holder"]),
                          ("Языки программирования", "Python, Swift, TypeScript, JavaScript"),
-                         ("Объём", f"{nfiles} файлов, {lines} строк исходного текста, {total} страниц"),
+                         ("Объём", f"{count(nfiles, 'файл', 'файла', 'файлов')}, {count(lines, 'строка', 'строки', 'строк')} исходного текста, "
+                                    f"{count(total, 'страница', 'страницы', 'страниц')}"),
                          ("Дата создания", date.today().strftime("%d.%m.%Y"))]:
         c.setFillGray(0.45)
         c.drawString(90, y, label)
@@ -266,18 +273,20 @@ ABSTRACT = [
         "здоровых: AUROC 0,98 в обеих клиниках (ZCHSound 0,980, CirCor 0,976); при обещанной доле ошибок 5 % пропущено 3,5 % больных, "
         "ложных тревог 4,7 %; верное название типа порока — 77 % (случайно — 57 %);",
         "— взрослая модель: AUROC 0,90 для сниженной фракции выброса; неровный ритм по звуку против ЭКГ — AUROC 0,99;",
-        "— обучение на открытых научных наборах данных (CirCor DigiScope, ZCHSound, PhysioNet 2016, набор с фракцией выброса по УЗИ);",
+        "— обучение на открытых научных наборах данных: записи сердца CirCor DigiScope, ZCHSound, PhysioNet 2016, BMD-HS, HFrEF "
+        "(фракция выброса по УЗИ и синхронная ЭКГ); бытовой шум и речь для устойчивости — ESC-50, FSDD;",
         "— хранение данных: реляционная база данных (SQLite или PostgreSQL), сессии с хешированием, журнал действий;",
-        "— объём исходного текста: {files} файлов, {lines} строк."])),
+        "— объём исходного текста: {files}, {lines}."])),
     ("Язык программирования", "Python 3.10+ (сервер, модели: PyTorch, FastAPI, SQLAlchemy); Swift 5.9 (iOS, SwiftUI); "
                               "TypeScript (React); JavaScript (Node.js)."),
     ("Тип реализующей ЭВМ",
      "Сервер: ЭВМ с процессором x86-64 или ARM64, ОС Linux или Windows, ОЗУ от 2 ГБ. Клиент: смартфон Apple iPhone с iOS 17 и новее. "
      "Панель администратора: ПЭВМ с современным веб-браузером."),
     ("Используемые внешние компоненты",
-     "Сторонние библиотеки с открытыми лицензиями (PyTorch, FastAPI, SwiftUI, React, Baileys и др.); языковая модель Claude "
-     "(Anthropic) через API для текста объяснений. Анализ звука выполняют собственные модели программы; в API языковой модели "
-     "звук и номер телефона не передаются."),
+     "Сторонние библиотеки с открытыми лицензиями (PyTorch, timm, FastAPI, SwiftUI, React, Baileys и др.); предобученная "
+     "звуковая модель M2D (NTT, Япония; лицензия для исследований) — начальные веса, которые дообучены на звуках сердца; "
+     "языковая модель Claude (Anthropic) через API для текста объяснений. Анализ звука выполняют собственные модели программы; "
+     "в API языковой модели звук и номер телефона не передаются."),
 ]
 
 
@@ -294,7 +303,8 @@ def abstract(who: dict, lines: int, nfiles: int) -> Path:
     r = h.add_run("РЕФЕРАТ ПРОГРАММЫ ДЛЯ ЭВМ")
     r.bold = True
     r.font.size = Pt(14)
-    values = {**who, "today": date.today().strftime("%d.%m.%Y"), "lines": lines, "files": nfiles}
+    values = {**who, "today": date.today().strftime("%d.%m.%Y"), "lines": count(lines, "строка", "строки", "строк"),
+              "files": count(nfiles, "файл", "файла", "файлов")}
     for label, text in ABSTRACT:
         p = d.add_paragraph()
         p.paragraph_format.space_before = Pt(8)
