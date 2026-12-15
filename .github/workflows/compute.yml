@@ -1,0 +1,73 @@
+# Heavy computations on GitHub's machines instead of a laptop. Started by hand only (Actions -> compute -> Run workflow, or
+# `gh workflow run compute.yml -f job=quality`). The trained weights come encrypted (release "compute-weights"); the key is the
+# repository secret WEIGHTS_KEY, so the public sees only ciphertext.
+name: compute
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "what to compute"
+        required: true
+        default: quality
+        type: choice
+        options: [quality]
+
+concurrency:
+  group: compute-${{ inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    if: inputs.job == 'quality'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: read
+    env:
+      DATA: ${{ github.workspace }}/data
+      OUT: ${{ github.workspace }}/out
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision && pip install -e ml
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: data-children-physionet2016-noise-v1
+      - name: Data
+        run: |
+          for s in children physionet2016 noise; do python -m cardio.download --root "$DATA" --set $s; done
+          python -m cardio.manifest --root "$DATA" --cache
+          python - <<'PY'
+          import hashlib, os, pandas as pd
+          m = pd.read_csv(os.environ["DATA"] + "/manifest.csv", dtype={"fold": str}, keep_default_na=False)
+          test = sorted(m[m.fold == "test"].patient.unique())
+          assert hashlib.sha1(",".join(test).encode()).hexdigest() == "8a036a61985666098835383722197af67a0461d6", "locked test changed"
+          print("locked test:", len(test))
+          PY
+      - name: Weights (encrypted)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEIGHTS_KEY: ${{ secrets.WEIGHTS_KEY }}
+        run: |
+          gh release download compute-weights -p weights.zip.enc -D /tmp
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /tmp/weights.zip.enc -out /tmp/weights.zip -pass env:WEIGHTS_KEY
+          mkdir -p /tmp/weights && cd /tmp/weights && unzip -q /tmp/weights.zip && rm /tmp/weights.zip /tmp/weights.zip.enc
+          ls -R /tmp/weights | head -20
+      - name: Quality measures
+        run: cd ml && python -m cardio.quality extract --root "$DATA" --out "$OUT" --segnet /tmp/weights/segnet --noise "$DATA" --workers "$(nproc)"
+      - name: The served network on the same noisy recordings
+        run: |
+          cd ml && python -m cardio.noise_eval --root "$DATA" --noise "$DATA" --runs served=/tmp/weights/children_student \
+            --patients "$OUT/noisy_children.csv" --out "$OUT/served_noise" --bootstrap 200
+      - run: rm -rf /tmp/weights
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality_report
+          path: out
+          retention-days: 14
