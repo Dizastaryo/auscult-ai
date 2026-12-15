@@ -61,8 +61,8 @@ cd backend && ..\.venv\Scripts\python -m pytest -q
 
 ## Обучение моделей
 
-Обучение идёт в облаке на GPU (Kaggle или Google Colab). Ноутбуки собираются вместе с кодом: `python ml/notebooks/make_notebook.py`,
-готовые лежат в `ml/notebooks/`. Наборы данных скачиваются автоматически: `python -m cardio.download --root data --set children`.
+Обучение идёт на машине с видеокартой (GPU) командами модуля `cardio`, например `python -m cardio.train --out runs/m2d_zoom
+--backbone m2d-zoom`. Наборы данных скачиваются автоматически: `python -m cardio.download --root data --set children`.
 
 ## Мобильное приложение
 
