@@ -20,7 +20,7 @@ DOCS = Path(sys.argv[2]) if len(sys.argv) > 2 else DST.parent / "docs" / "copyri
 RENAME = {"server": "backend", "ios": "tynda-app", "admin": "admin-panel", "bridge": "whatsapp-bridge"}
 SKIP_TOP = {".github", "release", "макет"}
 SKIP_FILES = {"ml/docs/defense_qa.md", "docs/copyright/build.py"}
-SKIP_DIRS = ("ml/notebooks/",)                         # the cloud notebooks stay in the working copy
+SKIP_DIRS = ("ml/notebooks/", "ml/docs/")              # the cloud notebooks and the research notes stay in the working copy
 KEEP = {".venv", "data"}                               # the destination's own environment and database survive a rebuild
 TEXT = {".py", ".md", ".yml", ".yaml", ".toml", ".json", ".js", ".ts", ".tsx", ".swift", ".txt", ".html", ".css", ".example", ""}
 PATHS = [(re.compile(r"(?<![\w/.\-])" + re.escape(a) + "/"), b + "/") for a, b in RENAME.items()]
@@ -46,16 +46,6 @@ FIXES = {
         ("cd bridge && npm install", "cd whatsapp-bridge && npm install"),
         ("cd admin && npm install", "cd admin-panel && npm install"),
         ("cd server && pytest -q;  cd bridge && npm test;", "cd backend && pytest -q;  cd whatsapp-bridge && npm test;")],
-    "ml/docs/advanced.md": [
-        ("`cardio/quality.py`; расчёт — на GitHub Actions (`.github/workflows/compute.yml`, 27 минут вместо нескольких часов на ноутбуке;\n"
-         "веса зашифрованы AES-256, ключ в секрете репозитория).",
-         "`cardio/quality.py`; расчёт — на облачной машине (4 ядра): 27 минут вместо нескольких часов на ноутбуке."),
-        ("На машине GitHub с более новой scikit-learn", "На облачной машине с более новой scikit-learn"),
-        ("(`ml/notebooks/segmentation.ipynb`, Kaggle).", "(облачная машина с GPU)."),
-        ("(Kaggle, 2×T4, час обучения;", "(облачная машина с GPU, час обучения;"),
-        ("`cardio/foundation.py`, `cardio/probe.py`, ноутбук `notebooks/foundation.ipynb` (Kaggle, 2×T4).",
-         "`cardio/foundation.py`, `cardio/probe.py` (облачная машина с двумя GPU)."),
-        ("### Результаты (Kaggle, 2×T4)", "### Результаты")],
 }
 
 
