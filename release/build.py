@@ -1,10 +1,11 @@
 """The final version of the project in one clean folder, ready to be zipped and run on another computer.
 
-    python release/build.py [destination]          (default C:/diplom)
+    python release/build.py [destination] [documents]     (default C:/diplom and, beside it, docs/copyright)
 
 Work goes on in this working copy; the destination is rebuilt from it each time (its .venv and data are kept). It gets:
   backend/ (server), ml/ (models), tynda-app/ (iPhone app), admin-panel/, whatsapp-bridge/, deploy/, models/ (trained weights),
-  docs/ (the listing and the abstract for the copyright register), README.md, setup and start scripts, .env (settings and keys).
+  README.md, setup and start scripts, .env (settings, without the Claude key). The listing and the abstract for the copyright
+  register go to a folder of their own beside it (they are sent separately).
 Left out: the CI configuration, the interface mockup, notes for the defence, datasets, training runs, caches.
 """
 import re
@@ -15,6 +16,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
 DST = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/diplom")
+DOCS = Path(sys.argv[2]) if len(sys.argv) > 2 else DST.parent / "docs" / "copyright"   # sent on its own, outside the project
 RENAME = {"server": "backend", "ios": "tynda-app", "admin": "admin-panel", "bridge": "whatsapp-bridge"}
 SKIP_TOP = {".github", "release", "макет"}
 SKIP_FILES = {"ml/docs/defense_qa.md", "docs/copyright/build.py"}
@@ -109,9 +111,14 @@ def main() -> None:
             p.write_text(t, encoding="utf-8")
     for name in ("README.md", "setup.bat", "start-server.bat", "setup.sh", "start-server.sh"):
         shutil.copy2(SRC / "release" / name, DST / name)
-    if (SRC / ".env").exists():
-        shutil.copy2(SRC / ".env", DST / ".env")
-    subprocess.run([sys.executable, str(SRC / "docs/copyright/build.py"), str(DST), str(DST / "docs" / "copyright")], check=True)
+    if (SRC / ".env").exists():                        # the settings, without the paid Claude key and its workspace (the chat then
+        lines = (SRC / ".env").read_text(encoding="utf-8").splitlines()     # answers with its prepared texts)
+        cut = ("ANTHROPIC_API_KEY=", "ANTHROPIC_WORKSPACE_ID=")
+        (DST / ".env").write_text("\n".join(l.split("=", 1)[0] + "=" if l.startswith(cut) else l for l in lines) + "\n", encoding="utf-8")
+    if DOCS.exists() and any(DOCS.glob("*.docx")):    # never written over: the abstract may have been filled in by hand
+        print(f"{DOCS}: kept as it is (delete its files to make them again)")
+    else:
+        subprocess.run([sys.executable, str(SRC / "docs/copyright/build.py"), str(DST), str(DOCS)], check=True)
     left = [str(p.relative_to(DST)) for p in DST.rglob("*") if p.is_file() and ".venv" not in p.parts and "data" not in p.parts[:1]
             and p.suffix in TEXT and re.search(r"(?i)github actions|\.github/|dizasta|git ls-files|kaggle|colab", p.read_text("utf-8", "ignore"))]
     size = sum(p.stat().st_size for p in DST.rglob("*") if p.is_file() and not KEEP & set(p.relative_to(DST).parts[:1]))
