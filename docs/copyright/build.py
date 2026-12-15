@@ -3,10 +3,11 @@
     .venv/Scripts/python.exe docs/copyright/build.py        (needs reportlab and python-docx)
 
 Only our own code goes into the listing: no keys (.env), no model weights, no datasets, no third-party libraries or fonts, no tests.
-Names in square brackets are filled in docs/copyright/people.json (not in git if it holds personal data; see .gitignore).
+Names in square brackets are filled in docs/copyright/people.json.
+    python docs/copyright/build.py [project root] [output folder]
 """
 import json
-import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -18,8 +19,15 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "out" / "copyright"
+ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
+OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "out" / "copyright"
+FOLDERS = {"server": "backend", "ios": "tynda-app", "admin": "admin-panel", "bridge": "whatsapp-bridge"}   # the release's names
+
+
+def here(folder: str) -> str:
+    """A folder of the working copy, or its name in the release."""
+    top, _, rest = folder.partition("/")
+    return folder if (ROOT / top).exists() else "/".join(filter(None, [FOLDERS.get(top, top), rest]))
 TITLE = "Tyńda — мобильная интеллектуальная система раннего выявления патологий сердца на основе глубокого обучения"
 SHORT = "Tyńda"
 VERSION = "1.0"
@@ -43,10 +51,11 @@ def people() -> dict:
 
 
 def files() -> list[tuple[str, list[Path]]]:
-    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
+    skip = {"node_modules", "dist", "build", ".build", "__pycache__", "DerivedData", "Tests", "tests"}
     out = []
     for title, folder, ext in PARTS:
-        chosen = sorted(ROOT / f for f in tracked if f.startswith(folder + "/") and f.endswith(ext))
+        chosen = sorted(p for p in (ROOT / here(folder)).rglob("*")
+                        if p.is_file() and p.suffix in ext and not skip & set(p.relative_to(ROOT).parts))
         out.append((title, chosen))
     return out
 
@@ -91,9 +100,9 @@ def layout(parts) -> list[list[tuple[str, str]]]:
 
 
 def listing(parts, who: dict) -> Path:
-    pdfmetrics.registerFont(TTFont("Mono", str(ROOT / "ios/App/Fonts/JetBrainsMono.ttf")))
-    pdfmetrics.registerFont(TTFont("Serif", str(ROOT / "ios/App/Fonts/Literata.ttf")))
-    pdfmetrics.registerFont(TTFont("Sans", str(ROOT / "ios/App/Fonts/Onest.ttf")))
+    pdfmetrics.registerFont(TTFont("Mono", str(ROOT / here("ios/App/Fonts") / "JetBrainsMono.ttf")))
+    pdfmetrics.registerFont(TTFont("Serif", str(ROOT / here("ios/App/Fonts") / "Literata.ttf")))
+    pdfmetrics.registerFont(TTFont("Sans", str(ROOT / here("ios/App/Fonts") / "Onest.ttf")))
     pages = layout(parts)
     first_code = 3                                                        # 1 title, 2 contents
     starts, seen = {}, set()
@@ -229,9 +238,13 @@ ABSTRACT = [
     ("Функциональные возможности", "\n".join([
         "— вход по номеру телефона через WhatsApp (обратный одноразовый код) и демо-вход;",
         "— семья пользователя: несколько человек разного возраста, автоматический выбор модели по возрасту;",
-        "— приём записей электронного стетоскопа (WAV, FLAC) до четырёх точек аускультации, проверка качества записи;",
+        "— приём записей электронного стетоскопа или телефона (WAV, FLAC, MP3, M4A) до четырёх точек аускультации; проверка, что это "
+        "звук сердца; оценка качества каждой записи по согласованности ударов и объяснение ответа «неясно» (шумная запись или "
+        "пограничный звук);",
+        "— разметка сердечного цикла: каждый удар (тоны S1 и S2, систола, диастола), пульс, ровность ритма, громкость шума по Левину;",
         "— детская модель (3 месяца — 17 лет): признаки врождённого порока сердца, требующего УЗИ, и тип порока "
-        "(дефект межжелудочковой или межпредсердной перегородки, другой порок);",
+        "(дефект межжелудочковой или межпредсердной перегородки, другой порок); ответ «есть признаки / нет признаков / неясно» "
+        "с гарантией доли ошибок (конформное предсказание);",
         "— взрослая модель (от 18 лет): вероятность снижения насосной функции сердца (фракции выброса ≤ 40 %), "
         "ровность ритма и частота пульса;",
         "— ИИ-помощник в чате: расспрос о жалобах и факторах риска, объяснение результата простыми словами, план: срок, "
@@ -243,10 +256,15 @@ ABSTRACT = [
         "— панель администратора: привязка служебного номера WhatsApp по QR-коду, пользователи, проверки, настройки, журнал."])),
     ("Основные технические характеристики", "\n".join([
         "— архитектура «клиент — сервер»: мобильное приложение iPhone, сервер REST API, веб-панель администратора, мост WhatsApp;",
-        "— модели: сверточные нейросети, полученные дистилляцией из модели-учителя на основе трансформера (M2D, ViT); анализ "
-        "четырёх записей занимает несколько секунд на обычном процессоре без видеокарты;",
-        "— точность детской модели на закрытой тестовой выборке (340 детей, открыта один раз): AUROC 0,98, чувствительность 87 %, "
-        "специфичность 98 %; верное название типа порока — 84 %;",
+        "— собственная фундаментальная модель звуков сердца: трансформер M2D (ViT-Base), дообученный без разметки на 60 часах "
+        "записей сердца из пяти наборов данных (маскированное предсказание с шумоподавлением);",
+        "— модели сервера: свёрточные нейросети, полученные дистилляцией из модели-учителя, в том числе с шумоподавлением "
+        "(устойчивость к бытовому шуму); анализ четырёх записей занимает несколько секунд на обычном процессоре без видеокарты;",
+        "— сегментация сердечного цикла: свёрточно-рекуррентная нейросеть и полумарковская модель длительностей; пульс совпадает "
+        "с ЭКГ в пределах 5 уд/мин у 96 % взрослых;",
+        "— точность детской модели на закрытой тестовой выборке (340 детей, открыта один раз), дети с пороком, который слышен, против "
+        "здоровых: AUROC 0,98 в обеих клиниках (ZCHSound 0,980, CirCor 0,976); при обещанной доле ошибок 5 % пропущено 3,5 % больных, "
+        "ложных тревог 4,7 %; верное название типа порока — 77 % (случайно — 57 %);",
         "— взрослая модель: AUROC 0,90 для сниженной фракции выброса; неровный ритм по звуку против ЭКГ — AUROC 0,99;",
         "— обучение на открытых научных наборах данных (CirCor DigiScope, ZCHSound, PhysioNet 2016, набор с фракцией выброса по УЗИ);",
         "— хранение данных: реляционная база данных (SQLite или PostgreSQL), сессии с хешированием, журнал действий;",

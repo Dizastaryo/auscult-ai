@@ -1,0 +1,109 @@
+"""The final version of the project in one clean folder, ready to be zipped and run on another computer.
+
+    python release/build.py [destination]          (default C:/diplom)
+
+Work goes on in this working copy; the destination is rebuilt from it each time (its .venv and data are kept). It gets:
+  backend/ (server), ml/ (models), tynda-app/ (iPhone app), admin-panel/, whatsapp-bridge/, deploy/, models/ (trained weights),
+  docs/ (the listing and the abstract for the copyright register), README.md, setup and start scripts, .env (settings and keys).
+Left out: the CI configuration, the interface mockup, notes for the defence, datasets, training runs, caches.
+"""
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parents[1]
+DST = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/diplom")
+RENAME = {"server": "backend", "ios": "tynda-app", "admin": "admin-panel", "bridge": "whatsapp-bridge"}
+SKIP_TOP = {".github", "release", "макет"}
+SKIP_FILES = {"ml/docs/defense_qa.md", "docs/copyright/build.py"}
+KEEP = {".venv", "data"}                               # the destination's own environment and database survive a rebuild
+TEXT = {".py", ".md", ".yml", ".yaml", ".toml", ".json", ".js", ".ts", ".tsx", ".swift", ".txt", ".html", ".css", ".example", ""}
+PATHS = [(re.compile(r"(?<![\w/.\-])" + re.escape(a) + "/"), b + "/") for a, b in RENAME.items()]
+# Wording that only makes sense in the working copy, and paths written without a slash
+FIXES = {
+    "backend/heartapi/app.py": [('/ "admin" / "dist"', '/ "admin-panel" / "dist"')],
+    "backend/heartapi/samples.py": [("live outside the repository", "live outside the source code")],
+    "backend/heartapi/settings.py": [("(the working folder, else the repository root)", "(the working folder, else the project root)")],
+    "deploy/server.Dockerfile": [("Build from the repository root:", "Build from the project root:")],
+    "docker-compose.yml": [("build: ./bridge", "build: ./whatsapp-bridge")],
+    "ml/cardio/quality.py": [("(runs/quality, GitHub compute workflow)", "(runs/quality)")],
+    "tynda-app/project.yml": [("); CI can set it per build.", "); a build can set it.")],
+    "deploy/README.md": [
+        ("(из корня репозитория,\n   `PYTHONPATH=server;ml`)", "(из корня проекта,\n   `PYTHONPATH=backend;ml`)"),
+        ("3. Сборка для iPhone: в GitHub Actions → ci → Run workflow, в поле `server_url` указать адрес ноутбука (`192.168.1.4`).\n",
+         "3. Сборка для iPhone: на Mac в папке `tynda-app` выполнить `xcodegen` (по `project.yml`), открыть проект в Xcode и запустить\n"
+         "   на телефоне.\n"),
+        ("(папка `models/samples`, в git не попадает)", "(папка `models/samples`)")],
+    "ml/docs/advanced.md": [
+        ("`cardio/quality.py`; расчёт — на GitHub Actions (`.github/workflows/compute.yml`, 27 минут вместо нескольких часов на ноутбуке;\n"
+         "веса зашифрованы AES-256, ключ в секрете репозитория).",
+         "`cardio/quality.py`; расчёт — на облачной машине (4 ядра): 27 минут вместо нескольких часов на ноутбуке."),
+        ("На машине GitHub с более новой scikit-learn", "На облачной машине с более новой scikit-learn")],
+}
+
+
+def replace(path: Path, pairs) -> None:
+    """Exact replacements that keep the file's own line endings."""
+    s = path.read_bytes().decode("utf-8")
+    nl = "\r\n" if "\r\n" in s else "\n"
+    for old, new in pairs:
+        old, new = old.replace("\n", nl), new.replace("\n", nl)
+        if s.count(old) != 1:
+            sys.exit(f"{path}: the text to change is not there once: {old[:60]!r} (update release/build.py)")
+        s = s.replace(old, new)
+    path.write_bytes(s.encode("utf-8"))
+
+
+def clear(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for p in folder.iterdir():
+        if p.name in KEEP:
+            continue
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+
+
+def main() -> None:
+    clear(DST)
+    tracked = subprocess.run(["git", "ls-files", "-z"], cwd=SRC, capture_output=True, check=True).stdout.decode("utf-8").split("\0")
+    copied = []
+    for f in filter(None, tracked):
+        top, _, rest = f.partition("/")
+        if top in SKIP_TOP or f in SKIP_FILES or Path(f).name == ".gitignore":
+            continue
+        out = DST / (RENAME.get(top, top) + ("/" + rest if rest else ""))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SRC / f, out)
+        copied.append(out)
+    for p in copied:                                   # folder names in comments and docs; the demo user's phone made neutral
+        if p.suffix not in TEXT or "package-lock" in p.name or "Fonts" in p.parts:
+            continue
+        try:
+            s = p.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        t = s
+        for rx, rep in PATHS:
+            t = rx.sub(rep, t)
+        t = t.replace("+77011232145", "+77010000001")
+        if t != s:
+            p.write_bytes(t.encode("utf-8"))
+    for rel, pairs in FIXES.items():
+        replace(DST / rel, pairs)
+    shutil.copytree(SRC / "models", DST / "models", ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("README.md", "setup.bat", "start-server.bat", "setup.sh", "start-server.sh"):
+        shutil.copy2(SRC / "release" / name, DST / name)
+    if (SRC / ".env").exists():
+        shutil.copy2(SRC / ".env", DST / ".env")
+    subprocess.run([sys.executable, str(SRC / "docs/copyright/build.py"), str(DST), str(DST / "docs" / "copyright")], check=True)
+    left = [str(p.relative_to(DST)) for p in DST.rglob("*") if p.is_file() and ".venv" not in p.parts and "data" not in p.parts[:1]
+            and p.suffix in TEXT and re.search(r"(?i)github actions|\.github/|dizastaryo|git ls-files", p.read_text("utf-8", "ignore"))]
+    size = sum(p.stat().st_size for p in DST.rglob("*") if p.is_file() and not KEEP & set(p.relative_to(DST).parts[:1]))
+    print(f"{DST}: {len(copied)} source files, {size / 2 ** 20:.0f} MB without .venv and data")
+    if left:
+        sys.exit(f"still mentioned: {left}")
+
+
+if __name__ == "__main__":
+    main()
