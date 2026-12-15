@@ -172,7 +172,8 @@ def fit(a) -> None:
         c = clean[clean.set == "circor"]
         r["CirCor: cardiologist could not judge"] = auroc(badness(c, f), (c.label == 1).to_numpy().astype(int))
         pn = t[t.set == "physionet2016"]
-        r["PhysioNet b, f: experts' poor"] = auroc(badness(pn, f), pn.label.to_numpy().astype(int))
+        if len(pn):
+            r["PhysioNet b, f: experts' poor"] = auroc(badness(pn, f), pn.label.to_numpy().astype(int))
         report["features"][f] = {k: round(v, 3) for k, v in r.items()}
     print(pd.DataFrame(report["features"]).T.to_string())
     (a.out / "quality_report.json").write_text(json.dumps(report, indent=1))

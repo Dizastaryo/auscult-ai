@@ -88,6 +88,8 @@ def main() -> None:
         _archive(FSDD_ZIP, a.root, "fsdd")
     elif a.set == "physionet2016":
         _archive(f"{PHYSIONET_2016}/training.zip", a.root, "physionet2016")
+        for part in "abcdef":                      # the experts' signal quality labels are not in the archive
+            fetch(f"{PHYSIONET_2016}/training-{part}/REFERENCE-SQI.csv", a.root / "physionet2016" / f"training-{part}" / "REFERENCE-SQI.csv")
         _archive(f"{PHYSIONET_2016}/annotations.zip", a.root, "physionet2016_annotations")
     else:
         for name, md5 in HFREF_FILES.items():
