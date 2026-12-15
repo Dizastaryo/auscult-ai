@@ -500,8 +500,46 @@ robust_cells = [
     code(ROBUST_FINISH),
 ]
 
+def weights_blob() -> str:
+    """The segmentation networks and the served children's network inside the notebook: no Input to attach."""
+    root = ML.parent
+    files = [(f, f"segnet/{f.parent.name}/model.pt") for f in sorted((root / "runs/segnet_run/segnet").glob("fold*/model.pt"))]
+    served = root / "models/children/children_student"
+    files += [(f, f"children_student/{f.relative_to(served).as_posix()}") for f in sorted(served.rglob("*")) if f.is_file()]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f, name in files:
+            info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, f.read_bytes())
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+QUALITY_WEIGHTS = """W = f"{WORK}/weights"
+zipfile.ZipFile(io.BytesIO(base64.b64decode("{blob}"))).extractall(W)
+print(sorted(str(p.relative_to(W)) for p in pathlib.Path(W).rglob("model.pt")))"""
+
+quality_cells = [
+    md("# Качество записи: почему ответ «неясно»\n\nДля каждой записи меряется, насколько удары похожи друг на друга (шум порока повторяется "
+       "в каждом ударе, помеха — нет), тишина в диастоле, уверенность разметки, доля высоких частот. Меряется на детях (каждый — сетью "
+       "сегментации, которая его не видела), на PhysioNet 2016 b и f с экспертной оценкой качества и на копиях записей 250 детей "
+       "с отложенным бытовым шумом и речью. Затем ответы серверной сети на тех же копиях.\n\n"
+       "Веса уже внутри ноутбука, Input не нужен. **Kaggle:** *GPU T4 x2*, Internet *On*, *Save Version → Save & Run All*. Около 40 минут."),
+    code(SETUP.format(bundle=bundle(), name="quality")),
+    code(QUALITY_WEIGHTS.replace("{blob}", weights_blob())),
+    code(HELPERS),
+    code("step('pytest', '-q', '-x', '-W', 'ignore')\nfor s in ('children', 'physionet2016', 'noise'):\n    step('cardio.download', '--root', DATA, '--set', s)\n"
+         "step('cardio.manifest', '--root', DATA, '--cache')"),
+    code(LOCKED),
+    md("## Признаки качества"),
+    code("step('cardio.quality', 'extract', '--root', DATA, '--out', f'{RUN}/quality', '--segnet', f'{W}/segnet', '--noise', DATA, '--workers', 4)\nreport()"),
+    md("## Ответы серверной сети на тех же записях"),
+    code("step('cardio.noise_eval', '--root', DATA, '--noise', DATA, '--runs', f'served={W}/children_student', '--patients', "
+         "f'{RUN}/quality/noisy_children.csv', '--out', f'{RUN}/quality/served_noise', '--bootstrap', 200)\nreport()\n!ls -la {RUN}/.."),
+]
+
 for name, content in (("children", cells), ("adults", adult_cells), ("children_final", final_cells), ("students", student_cells),
-                      ("segmentation", segmentation_cells), ("foundation", foundation_cells), ("heart_student", heart_student_cells), ("robust_student", robust_cells)):
+                      ("segmentation", segmentation_cells), ("foundation", foundation_cells), ("heart_student", heart_student_cells), ("robust_student", robust_cells), ("quality", quality_cells)):
     out = ML / "notebooks" / f"{name}.ipynb"
     out.write_text(json.dumps({"cells": content, "metadata": {"accelerator": "GPU", "kernelspec": {"name": "python3", "display_name": "Python 3"},
                                                                "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5},

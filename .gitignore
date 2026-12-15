@@ -29,3 +29,6 @@ node_modules/
 
 # personal data for the copyright package
 docs/copyright/people.json
+
+# notebooks that carry trained weights inside: kept off the public repository
+ml/notebooks/quality.ipynb

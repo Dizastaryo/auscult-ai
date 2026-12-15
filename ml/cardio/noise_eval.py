@@ -45,10 +45,15 @@ def main() -> None:
     p.add_argument("--runs", nargs="+", required=True, help="name=run folder with fold*/model.pt")
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--bootstrap", type=int, default=2000)
+    p.add_argument("--patients", type=Path, help="a CSV with a 'patient' column: only these children")
+    p.add_argument("--snrs", nargs="*", default=None, help="noise levels in dB ('clean' for none); default clean 10 5 0")
     a = p.parse_args()
+    snrs = SNRS if a.snrs is None else tuple(None if v == "clean" else float(v) for v in a.snrs)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     m = read_manifest(a.root)
     rec = m[m.fold != "test"].reset_index(drop=True)              # the locked test stays locked
+    if a.patients:
+        rec = rec[rec.patient.isin(set(pd.read_csv(a.patients).patient))].reset_index(drop=True)
     signals = load_signals(rec, a.root)
     noise = clips(a.noise)
     print(f"{len(noise)} noise clips, {len(rec)} recordings", flush=True)
@@ -63,7 +68,7 @@ def main() -> None:
             net.frontend.fast = True                                # the same spectrum through an FFT: much faster on a CPU
             net = net.to(device).eval()
             part = rec[rec.fold == k]
-            for snr in SNRS:
+            for snr in snrs:
                 sig = {r: signals[r] if snr is None else noisy(signals[r], tracks[r], snr) for r in part.rec_id}
                 t = metrics.patient_table(predict(net, part, sig, device))
                 tables.setdefault((name, snr), []).append(t)
@@ -71,11 +76,11 @@ def main() -> None:
     names = [s.split("=", 1)[0] for s in a.runs]
     if a.out:                                                       # the predictions, so the statistics can be redone without the networks
         a.out.mkdir(parents=True, exist_ok=True)
-        pd.concat([pd.concat(v).assign(run=k[0], noise="clean" if k[1] is None else f"{k[1]}dB") for k, v in tables.items()]).to_csv(
+        pd.concat([pd.concat(v).assign(run=k[0], noise="clean" if k[1] is None else f"{k[1]:g}dB") for k, v in tables.items()]).to_csv(
             a.out / "noise_predictions.csv")
     report, rows = {}, []
-    for snr in SNRS:
-        label = "clean" if snr is None else f"{snr}dB"
+    for snr in snrs:
+        label = "clean" if snr is None else f"{snr:g}dB"
         joined = {n: pd.concat(tables[(n, snr)]).sort_index() for n in names}           # one row per patient
         base = joined[names[0]]
         for ds in ("circor", "zchsound"):

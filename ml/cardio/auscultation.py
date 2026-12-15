@@ -25,24 +25,24 @@ from . import segment as sg
 class SegNetEnsemble:
     """SegNet's fold networks together: the mean of their state and murmur probabilities."""
 
-    def __init__(self, nets):
-        self.nets = nets
+    def __init__(self, nets, device: str = "cpu"):
+        self.nets, self.device = nets, device
 
     @classmethod
-    def load(cls, paths: list[Path]) -> "SegNetEnsemble":
+    def load(cls, paths: list[Path], device: str = "cpu") -> "SegNetEnsemble":
         import torch
         from .segment_net import SegNet
         nets = []
         for w in paths:
             m = SegNet()
             m.load_state_dict(torch.load(w, map_location="cpu", weights_only=True))
-            nets.append(m.eval())
-        return cls(nets)
+            nets.append(m.to(device).eval())
+        return cls(nets, device)
 
     def __call__(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         import torch
         from .segment_net import posteriors
-        out = [posteriors(m, x, torch.device("cpu")) for m in self.nets]
+        out = [posteriors(m, x, torch.device(self.device)) for m in self.nets]
         return np.mean([o[0] for o in out], axis=0), np.mean([o[1] for o in out], axis=0)
 
 

@@ -58,9 +58,8 @@ def phase_map(beat: sg.Beat, s1_end: int, s2_end: int) -> list[tuple[int, np.nda
     return out
 
 
-def average_beat(spec: np.ndarray, states: np.ndarray, murmur: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray | None, int]:
-    """[mel, PHASES] median over beats of the phase-aligned spectrogram (and of the murmur probability, if given); and the number of
-    beats used. The median, not the mean: one cough in one beat does not change it."""
+def aligned_beats(spec: np.ndarray, states: np.ndarray, murmur: np.ndarray | None = None) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """Every whole beat's spectrogram on the phase axis, [mel, PHASES] each (and its murmur probability profile, if given)."""
     ends = {}
     for s, idx in sg.runs(states):
         ends[int(idx[0])] = int(idx[-1]) + 1
@@ -72,6 +71,13 @@ def average_beat(spec: np.ndarray, states: np.ndarray, murmur: np.ndarray | None
         aligned.append(np.concatenate([spec[:, idx] for _, idx in m], axis=1))
         if murmur is not None:
             mprof.append(np.concatenate([murmur[idx] for _, idx in m]))
+    return aligned, mprof
+
+
+def average_beat(spec: np.ndarray, states: np.ndarray, murmur: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray | None, int]:
+    """[mel, PHASES] median over beats of the phase-aligned spectrogram (and of the murmur probability, if given); and the number of
+    beats used. The median, not the mean: one cough in one beat does not change it."""
+    aligned, mprof = aligned_beats(spec, states, murmur)
     if not aligned:
         return np.full((spec.shape[0], PHASES), np.nan), None, 0
     avg = np.median(np.stack(aligned), axis=0)
