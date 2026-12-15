@@ -11,7 +11,7 @@ ML = Path(__file__).resolve().parents[1]
 def bundle() -> str:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted([ML / "pyproject.toml", *ML.glob("cardio/*.py"), *ML.glob("tests/*.py")]):
+        for f in sorted([ML / "pyproject.toml", *ML.glob("cardio/*.py"), *ML.glob("cardio/splits/*.csv"), *ML.glob("tests/*.py")]):
             info = zipfile.ZipInfo(f.relative_to(ML).as_posix(), (2026, 1, 1, 0, 0, 0))  # fixed date: reproducible output
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, f.read_bytes())

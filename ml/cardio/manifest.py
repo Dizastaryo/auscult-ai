@@ -119,12 +119,24 @@ def assign_folds(df: pd.DataFrame, label: pd.Series) -> pd.Series:
     return df.group.map(fold)
 
 
+FROZEN = Path(__file__).with_name("splits") / "children.csv"
+
+
 def build(root: Path) -> pd.DataFrame:
+    """Folds come from the frozen split (cardio/splits/children.csv: group -> fold), never recomputed: StratifiedGroupKFold shuffles
+    differently in other scikit-learn versions, and a recomputed split would quietly move children into and out of the locked test."""
     df = pd.DataFrame(circor(root) + zchsound(root), columns=COLUMNS)
     df = drop_copies(df)
-    for name, label in (("circor", df.patient_murmur * 2 + df.pathology), ("zchsound", (df.diagnosis + df.stratum).astype("category").cat.codes)):
-        k = df.dataset == name
-        df.loc[k, "fold"] = assign_folds(df[k], label[k])
+    if FROZEN.exists():
+        frozen = pd.read_csv(FROZEN, dtype={"fold": str}, keep_default_na=False).set_index("group").fold
+        missing = sorted(set(df.group) - set(frozen.index))
+        if missing:
+            raise ValueError(f"{len(missing)} groups are not in the frozen split, e.g. {missing[:3]}: the data changed")
+        df["fold"] = df.group.map(frozen)
+    else:
+        for name, label in (("circor", df.patient_murmur * 2 + df.pathology), ("zchsound", (df.diagnosis + df.stratum).astype("category").cat.codes)):
+            k = df.dataset == name
+            df.loc[k, "fold"] = assign_folds(df[k], label[k])
     check(df)
     return df
 

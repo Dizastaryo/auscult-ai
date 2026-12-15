@@ -45,3 +45,14 @@ def test_too_few_beats_give_no_beat_measures():
     x, post, states = _heart([800, 800])
     m = q.measure(x, post, states)
     assert np.isnan(m["consistency"]) and m["beats"] < 3
+
+
+def test_the_childrens_split_is_frozen():
+    """The folds come from cardio/splits/children.csv; the locked test must be the one every model of this project was checked on."""
+    import hashlib
+    import pandas as pd
+    from cardio.manifest import FROZEN
+    s = pd.read_csv(FROZEN, dtype={"fold": str}, keep_default_na=False)
+    assert set(s.fold) == {"0", "1", "2", "3", "4", "test"} and s.group.is_unique
+    test = sorted(s.group[s.fold == "test"])
+    assert hashlib.sha1(",".join(test).encode()).hexdigest() == "4c7c11da96356533c08bd1eeef8d7c95be79666b"
