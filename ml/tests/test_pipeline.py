@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import sys
 
 import numpy as np
@@ -9,6 +10,14 @@ import torch
 
 from cardio import augment, compare, config, distill, dsp, evaluate, manifest, metrics, train, types
 from cardio.model import M2D, Frontend, HeartNet, NativeFrontend, freq_mixstyle, pool, slaney_filters
+
+
+@pytest.fixture(scope="module", autouse=True)
+def synthetic_split():
+    """These tests make up their own children: their folds are computed, the frozen split is for the real data only."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(manifest, "FROZEN", Path("no-frozen-split-for-synthetic-data.csv"))
+        yield
 
 
 def tone(rng, ill: bool, rate: int, seconds: float = 6):
