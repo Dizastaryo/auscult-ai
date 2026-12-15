@@ -1,9 +1,11 @@
-# Heavy computations on GitHub's machines instead of a laptop. Started by hand only (Actions -> compute -> Run workflow, or
-# `gh workflow run compute.yml -f job=quality`). The trained weights come encrypted (release "compute-weights"); the key is the
+# Heavy computations on GitHub's machines instead of a laptop. Started on purpose only: by pushing a branch compute/<job>-<anything>
+# (git push origin HEAD:compute/quality-1), or by hand once this file is on the default branch. The trained weights come encrypted (release "compute-weights"); the key is the
 # repository secret WEIGHTS_KEY, so the public sees only ciphertext.
 name: compute
 
 on:
+  push:
+    branches: ["compute/**"]
   workflow_dispatch:
     inputs:
       job:
@@ -14,12 +16,12 @@ on:
         options: [quality]
 
 concurrency:
-  group: compute-${{ inputs.job }}
+  group: compute-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   quality:
-    if: inputs.job == 'quality'
+    if: inputs.job == 'quality' || startsWith(github.ref_name, 'compute/quality')
     runs-on: ubuntu-latest
     timeout-minutes: 340
     permissions:

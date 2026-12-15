@@ -1,6 +1,7 @@
 name: ci
 on:
   push:
+    branches-ignore: ["compute/**"]       # those branches only start the heavy computations (compute.yml)
   pull_request:
   workflow_dispatch:
     inputs:
