@@ -166,5 +166,6 @@ def test_auscultation_takes_segnet_when_its_weights_are_there(tmp_path, monkeypa
     monkeypatch.setenv("HEARTAPI_SEGNETS", "2")
     assert len(Auscultation.load(tmp_path).seg.nets) == 2
     out = a({"r": np.random.default_rng(0).standard_normal(2000 * 8).astype(np.float32)}, child=True)
-    assert set(out) == {"beats", "pulse_bpm", "rr_cv", "murmur_loud_probability"}
+    assert set(out) == {"beats", "pulse_bpm", "rr_cv", "murmur_loud_probability", "clarity", "recording_quality"}
+    assert set(out["clarity"]) == {"r"} and out["recording_quality"] in ("good", "poor")      # cardio.quality, per recording
     assert Auscultation.load(tmp_path / "nothing") is None
