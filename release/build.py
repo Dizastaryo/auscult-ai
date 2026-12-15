@@ -41,7 +41,11 @@ FIXES = {
         ("3. Сборка для iPhone: в GitHub Actions → ci → Run workflow, в поле `server_url` указать адрес ноутбука (`192.168.1.4`).\n",
          "3. Сборка для iPhone: на Mac в папке `tynda-app` выполнить `xcodegen` (по `project.yml`), открыть проект в Xcode и запустить\n"
          "   на телефоне.\n"),
-        ("(папка `models/samples`, в git не попадает)", "(папка `models/samples`)")],
+        ("(папка `models/samples`, в git не попадает)", "(папка `models/samples`)"),
+        ("# сервер (из папки server, с установленными ml и server)", "# сервер (из папки backend, с установленными ml и backend)"),
+        ("cd bridge && npm install", "cd whatsapp-bridge && npm install"),
+        ("cd admin && npm install", "cd admin-panel && npm install"),
+        ("cd server && pytest -q;  cd bridge && npm test;", "cd backend && pytest -q;  cd whatsapp-bridge && npm test;")],
     "ml/docs/advanced.md": [
         ("`cardio/quality.py`; расчёт — на GitHub Actions (`.github/workflows/compute.yml`, 27 минут вместо нескольких часов на ноутбуке;\n"
          "веса зашифрованы AES-256, ключ в секрете репозитория).",
