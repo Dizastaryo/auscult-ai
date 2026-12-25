@@ -43,11 +43,12 @@ def predictive(sens: float, spec: float, prevalence: float) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=Path, default=Path("runs/students"))
+    ap.add_argument("--children-run", type=Path, help="the served children's run, when it is not <runs>/children_student")
     ap.add_argument("--models", type=Path, default=Path("models"))
     ap.add_argument("--out", type=Path, default=Path("runs/utility"))
     a = ap.parse_args()
     report = {}
-    kids = cf.children(a.runs / "children_student")
+    kids = cf.children(a.children_run or a.runs / "children_student")
     kids = kids[~kids.silent]
     cal = json.loads((a.models / "children/children_student/metrics.json").read_text())["calibration"]
     p_kids = expit(cal["a"] * kids.score.to_numpy() + cal["b"])

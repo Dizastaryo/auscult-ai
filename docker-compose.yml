@@ -8,6 +8,8 @@ services:
     env_file: .env
     environment:
       BRIDGE_URL: http://bridge:8090
+      AUTH_MOCK: "0"                 # the test login without WhatsApp is for a developer's computer: never on a deployed server,
+                                     # whatever .env says
     volumes:
       - ./models:/models:ro          # children/<run>, adults/rhythm, adults/pump/<run>
       - data:/data                   # SQLite database and kept recordings

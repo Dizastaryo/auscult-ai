@@ -743,3 +743,10 @@ def test_an_unclear_answer_says_whether_the_recording_or_the_sound_was_the_reaso
     assert fallback_explain("unclear", "good") == FALLBACK_EXPLAIN["unclear_clean"]
     assert fallback_explain("unclear", None) == FALLBACK_EXPLAIN["unclear"] and fallback_explain("signs", "poor") == FALLBACK_EXPLAIN["signs"]
     assert FALLBACK_EXPLAIN["unclear_noisy"] in KK and FALLBACK_EXPLAIN["unclear_clean"] in KK
+
+
+def test_a_deployed_server_never_has_the_test_login():
+    """docker-compose.yml switches AUTH_MOCK off itself: `environment` wins over the developer's .env."""
+    from pathlib import Path
+    compose = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text(encoding="utf-8")
+    assert 'AUTH_MOCK: "0"' in compose
