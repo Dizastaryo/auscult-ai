@@ -60,11 +60,12 @@ def test_the_student_hears_noise_and_gets_the_teachers_clean_answer(tmp_path):
     assert np.isclose(item[1], answers[0][0]) and torch.equal(item[4], torch.from_numpy(marks[0]))
     quiet = dc.CachedBags(x, t, marks, answers, noise, 0, share=0.0, snr=(0.0, 20.0))[0]
     assert np.allclose(quiet[0].numpy(), kept)
-    from cardio.equalize import bands_db
     far = dc.CachedBags(x, t, marks, answers, [], 0, share=0.0, snr=(0.0, 20.0), device_share=1.0)[0]
-    gains = np.stack([bands_db(far[0][j].numpy()) - bands_db(kept[j]) for j in range(BAG)])
-    gains -= gains.mean(axis=1, keepdims=True)                      # shares of a crop's own total: only the shape can be compared
-    assert np.abs(gains[0]).max() > 5 and np.abs(gains - gains[0]).max() < 2                                             # one device for all points
+    before, after = np.abs(np.fft.rfft(kept)), np.abs(np.fft.rfft(far[0].numpy()))
+    strong = (before > 0.05 * before.max(axis=1, keepdims=True)).all(axis=0)                                              # away from division by nothing
+    filters = after[:, strong] / before[:, strong]
+    assert strong.sum() > 50 and np.allclose(filters, filters[0], rtol=0.02)                                              # one device for all points
+    assert np.ptp(20 * np.log10(filters[0])) > 5
     assert np.isclose(far[1], answers[0][0])                                                                              # the plain answer
 
 
