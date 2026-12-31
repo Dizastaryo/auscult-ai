@@ -37,3 +37,22 @@ def test_a_made_up_stethoscope_is_the_same_for_one_person():
     gain = lambda a, b: eq.bands_db(b) - eq.bands_db(a)
     assert np.abs(gain(x, eq.foreign(x, "p1")) - gain(z, eq.foreign(z, "p1"))).max() < 1.0
     assert np.abs(gain(x, eq.foreign(x, "p1")) - gain(x, eq.foreign(x, "p2"))).max() > 5.0
+
+
+def _answers(shift_own: float, shift_foreign: float):
+    """Made-up children: equalizing changes nothing on the own stethoscope; a foreign one adds `shift` to every score."""
+    import pandas as pd
+    rng, rows = np.random.default_rng(0), []
+    for i in range(1000):
+        ill, base = i % 3 == 0, rng.normal(0, 1)
+        for device, equal, shift in (("own", False, 0), ("own", True, shift_own), ("foreign", False, 5), ("foreign", True, shift_foreign)):
+            rows.append(dict(patient=f"p{i}", fold=str(i % 5), dataset="circor" if i % 2 else "zchsound", pathology=int(ill), patient_murmur=int(ill), weight=1.0,
+                             logit=base + 6 * ill + shift, device=device, equalized=equal))
+    return pd.DataFrame(rows)
+
+
+def test_the_rule_decides():
+    good = eq.verdict(_answers(0.0, 0.1), n=200)
+    assert good["switched_on"] and good["answers"]["foreign, as it is"]["false_alarm"] > 0.2 > good["answers"]["foreign, equalized"]["false_alarm"]
+    bad = eq.verdict(_answers(0.0, -4.0), n=200)                                             # it hides the murmur together with the device
+    assert not bad["switched_on"] and not bad["checks"]["foreign: missed at most 5%"] and bad["checks"]["foreign: fewer false alarms"]

@@ -60,6 +60,12 @@ def test_the_student_hears_noise_and_gets_the_teachers_clean_answer(tmp_path):
     assert np.isclose(item[1], answers[0][0]) and torch.equal(item[4], torch.from_numpy(marks[0]))
     quiet = dc.CachedBags(x, t, marks, answers, noise, 0, share=0.0, snr=(0.0, 20.0))[0]
     assert np.allclose(quiet[0].numpy(), kept)
+    from cardio.equalize import bands_db
+    far = dc.CachedBags(x, t, marks, answers, [], 0, share=0.0, snr=(0.0, 20.0), device_share=1.0)[0]
+    gains = np.stack([bands_db(far[0][j].numpy()) - bands_db(kept[j]) for j in range(BAG)])
+    gains -= gains.mean(axis=1, keepdims=True)                      # shares of a crop's own total: only the shape can be compared
+    assert np.abs(gains[0]).max() > 5 and np.abs(gains - gains[0]).max() < 2                                             # one device for all points
+    assert np.isclose(far[1], answers[0][0])                                                                              # the plain answer
 
 
 def test_a_fold_is_trained_without_its_held_out_people(tmp_path, monkeypatch):
@@ -72,7 +78,7 @@ def test_a_fold_is_trained_without_its_held_out_people(tmp_path, monkeypatch):
     monkeypatch.setattr(dc, "augment", lambda s, rng: (heard.append(id(s)), s[:WINDOW])[1])
     a = argparse.Namespace(out=tmp_path / "answers", cache=tmp_path / "cache1", seed=0, repeats=1, teacher=run, answers=tmp_path / "answers",
                            noise_share=0.5, snr_low=0.0, snr_high=20.0, backbone="cnn4", no_pretrained=True, alpha=0.7, temperature=2.0, epochs=None,
-                           hours=1.0, sessions=2, reserve=0.0, margin=0.0, bags=4, batch=2, min_epochs=1, max_epochs=3, lr=1e-3, workers=0)
+                           device_share=0.5, hours=1.0, sessions=2, reserve=0.0, margin=0.0, bags=4, batch=2, min_epochs=1, max_epochs=3, lr=1e-3, workers=0)
     a.out.mkdir()
     dc.answer_fold(df, signals, 0, a)
     noise = [np.random.default_rng(1).normal(0, 1, 3000).astype(np.float32)]

@@ -6,8 +6,9 @@ fourteen times lighter than the transformer, so a CPU can train it as long as th
 
 How. For the training people of a fold, `repeats` bags of four augmented crops each are drawn once and kept (40% of them mixed with another
 patient's, as in cardio.train); the teacher of the same fold hears them clean and its answers are kept too. The student sees the same crops
-in every epoch, half of them with other household noise or speech (0-20 dB, the training part only), so it learns to give the teacher's
-clean answer from a noisy recording. A mixed bag has no label of its own: it teaches through the teacher alone.
+in every epoch, half of them with other household noise or speech (0-20 dB, the training part only) and half of the bags through a made-up
+stethoscope (a smooth response of +-20 dB, one for all crops of a patient), so it learns to give the teacher's answer to the plain recording
+from a noisy one and from an unfamiliar device (ml/docs/device.md: correcting the device afterwards hides murmurs). A mixed bag has no label of its own: it teaches through the teacher alone.
 Nobody of the held-out fold is heard by the teacher or by the student: the out-of-fold answers stay honest.
 
 The two halves may run on different machines: "answers" needs the teacher (a gigabyte of weights), "train" needs only its answers, a few
@@ -31,6 +32,7 @@ from torch.utils.data import Dataset
 from .augment import augment
 from .config import BAG, IGNORE, WINDOW
 from .distill import ALPHA, TEMPERATURE, distill_loss, load_teacher
+from .equalize import FOREIGN_DB, shape
 from .model import HeartNet
 from .train import bags, fit, load_signals, predict, read_manifest, sampling_weights, type_weights
 
@@ -75,8 +77,9 @@ def ask(teacher: HeartNet, x: np.ndarray, batch: int = 4) -> tuple[np.ndarray, n
 
 
 class CachedBags(Dataset):
-    def __init__(self, x, t: pd.DataFrame, marks: np.ndarray, answers, noise: list[np.ndarray], seed: int, share: float, snr: tuple[float, float]):
-        self.x, self.marks, self.answers, self.noise = x, marks, answers, noise
+    def __init__(self, x, t: pd.DataFrame, marks: np.ndarray, answers, noise: list[np.ndarray], seed: int, share: float, snr: tuple[float, float],
+                 device_share: float = 0.0):
+        self.x, self.marks, self.answers, self.noise, self.device_share = x, marks, answers, noise, device_share
         self.pathology, self.weight, self.kind = t.pathology.to_numpy(), t.weight.to_numpy(np.float32), t.type.to_numpy()
         self.seed, self.share, self.snr, self.epoch = seed, share, snr, 0
 
@@ -87,6 +90,9 @@ class CachedBags(Dataset):
         from .foundation import Corpus, unit
         rng = np.random.default_rng((self.seed, self.epoch, i, int(torch.randint(1 << 31, ()))))
         x = np.array(self.x[i], np.float32)
+        if rng.random() < self.device_share:                        # the heart goes through the stethoscope, the noise of the room comes after
+            gain = rng.uniform(-FOREIGN_DB, FOREIGN_DB, 8)
+            x = np.stack([shape(w, gain, np.geomspace(25, 800, 8)) for w in x])
         for j in range(len(x)):
             if self.noise and rng.random() < self.share:
                 c = self.noise[int(rng.integers(len(self.noise)))]
@@ -167,7 +173,7 @@ def train_fold(df: pd.DataFrame, signals: dict, noise: list[np.ndarray], fold: i
     torch.manual_seed(a.seed + fold)
     b, x, t, marks = kept_bags(df, signals, fold, a)
     answers = read_answers(a.answers / f"answers{fold}.npz", x, t)
-    ds = CachedBags(x, t, marks, answers, noise, a.seed + fold, a.noise_share, (a.snr_low, a.snr_high))
+    ds = CachedBags(x, t, marks, answers, noise, a.seed + fold, a.noise_share, (a.snr_low, a.snr_high), a.device_share)
     student = HeartNet(a.backbone, pretrained=not a.no_pretrained)
     student.frontend.fast = True                                    # the FFT form of the same spectrum: a CPU's convolution is far slower
     loss = partial(criterion, defect_weight=type_weights(b), alpha=a.alpha, t=a.temperature)
@@ -192,7 +198,7 @@ def train_fold(df: pd.DataFrame, signals: dict, noise: list[np.ndarray], fold: i
         predict(ema, va, signals, torch.device("cpu"), batch=32).to_csv(out / "oof.csv", index=False)
     (out / "done.json").write_text(json.dumps({"epochs": a.epochs, "backbone": a.backbone, "teacher": a.answers.name, "alpha": a.alpha,
                                                "temperature": a.temperature, "repeats": a.repeats, "noise_share": a.noise_share,
-                                               "snr_db": [a.snr_low, a.snr_high]}))
+                                               "snr_db": [a.snr_low, a.snr_high], "device_share": a.device_share}))
     return True
 
 
@@ -225,6 +231,7 @@ def main() -> None:
     p.add_argument("--alpha", type=float, default=ALPHA)
     p.add_argument("--temperature", type=float, default=TEMPERATURE)
     p.add_argument("--noise-share", type=float, default=0.5)
+    p.add_argument("--device-share", type=float, default=0.5, help="share of the student's bags heard through a made-up stethoscope")
     p.add_argument("--snr-low", type=float, default=0.0)
     p.add_argument("--snr-high", type=float, default=20.0)
     p.add_argument("--seed", type=int, default=0)

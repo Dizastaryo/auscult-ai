@@ -122,6 +122,38 @@ def study(a) -> None:
         pd.concat(out).to_csv(a.out / f"device_fold{k}.csv", index=False)
 
 
+def verdict(t: pd.DataFrame, alpha: float = 0.05, n: int = 2000) -> dict:
+    """The rule of ml/docs/device.md on the study's answers. Thresholds always come from the other folds, on the own stethoscope, with the
+    same processing as the answers they judge."""
+    from sklearn.metrics import roc_auc_score
+    from . import conformal as cf
+    silent = (t.dataset == "circor") & (t.pathology == 1) & (t.patient_murmur != 1)              # ill without a murmur: nothing to hear
+    t = t[~silent].assign(y=lambda v: v.pathology.astype(int), score=lambda v: v.logit)
+    part = {(d, bool(e)): g.sort_values("patient").reset_index(drop=True) for (d, e), g in t.groupby(["device", "equalized"])}
+    out, said = {}, {}
+    for (device, equal), g in part.items():
+        own, a = part["own", equal], np.zeros(len(g), int)
+        for k in g.fold.unique():
+            cal, held = own[own.fold != k], (g.fold == k).to_numpy()
+            a[held] = cf.answer(g.score.to_numpy()[held], cf.thresholds(cal.score.to_numpy(), cal.y.to_numpy(), alpha))
+        said[device, equal] = a
+        j = cf.judge(g.score.to_numpy(), g.y.to_numpy(), a)
+        out[f"{device}, {'equalized' if equal else 'as it is'}"] = {
+            **{f"auroc_{d}": float(roc_auc_score(q.y, q.score)) for d, q in g.groupby("dataset")}, **{k: j[k] for k in ("missed_ill", "false_alarm", "unclear")}}
+    y = part["own", True].y.to_numpy()
+    rng, healthy = np.random.default_rng(0), np.flatnonzero(y == 0)
+    false = lambda key, i: np.mean(said[key][i] == 1)
+    d = [false(("foreign", True), i) - false(("foreign", False), i) for i in (rng.choice(healthy, len(healthy)) for _ in range(n))]
+    a, b, f = out["own, as it is"], out["own, equalized"], out["foreign, equalized"]
+    checks = {"own: AUROC not lower by more than 0.01": all(b[k] >= a[k] - 0.01 for k in a if k.startswith("auroc")),
+              "own: missed and false alarms at most 5%": max(b["missed_ill"], b["false_alarm"]) <= 0.05,
+              "own: unclear at most 2 points more": b["unclear"] <= a["unclear"] + 0.02,
+              "foreign: fewer false alarms": float(np.percentile(d, 97.5)) < 0,
+              "foreign: missed at most 5%": f["missed_ill"] <= 0.05}
+    return {"children": int(len(y)), "ill": int(y.sum()), "answers": out, "foreign_false_alarm_change_ci95": np.percentile(d, [2.5, 97.5]).tolist(),
+            "checks": {k: bool(v) for k, v in checks.items()}, "switched_on": bool(all(checks.values()))}
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="command", required=True)
@@ -131,7 +163,17 @@ def main() -> None:
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--folds", type=int, nargs="+", default=list(range(5)))
     s.add_argument("--people", type=int, default=0, help="patients per dataset, fold and diagnosis (a trial run)")
-    study(p.parse_args())
+    j = sub.add_parser("judge")
+    j.add_argument("--out", type=Path, required=True, help="the folder with device_fold*.csv")
+    a = p.parse_args()
+    if a.command == "study":
+        study(a)
+        return
+    files = sorted(a.out.rglob("device_fold*.csv"))
+    r = verdict(pd.concat([pd.read_csv(f, dtype={"fold": str}, keep_default_na=False) for f in files]))
+    print(pd.DataFrame(r["answers"]).T.round(3).to_string())
+    print(json.dumps({k: v for k, v in r.items() if k != "answers"}, indent=1))
+    (a.out / "device_report.json").write_text(json.dumps(r, indent=1))
 
 
 if __name__ == "__main__":
