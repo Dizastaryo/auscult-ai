@@ -197,6 +197,115 @@ def evaluate(a) -> None:
     (a.out / "valve_report.json").write_text(json.dumps(report, indent=1))
 
 
+# ---------- the second test: data no network of ours ever saw (ml/docs/adult_valve.md, written before it ran)
+
+def jordan(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(recordings, people) of Fraiwan et al. 2025. The class folders are per point, not per person: the truth is the echo grade in the
+    table. ill: the largest grade is 2 or 3; heard: the doctor's stethoscope found something at any point."""
+    import re
+    x = next(folder.rglob("*.xlsx"))
+    t = pd.read_excel(x).iloc[:, :9]
+    t.columns = ["id", "age", "sex", "site", "steth", "steth_note", "echo", "grade", "note"]
+    t = t[t.site.notna()].copy()
+    t[["id", "age", "sex"]] = t[["id", "age", "sex"]].ffill()
+    t["grade"] = pd.to_numeric(t.grade, errors="coerce")
+    word = lambda c: t[c].fillna("N").astype(str).str.strip().str.upper()
+    t["steth"], t["echo"] = word("steth"), word("echo")
+    who = t.groupby("id").agg(age=("age", "first"), sex=("sex", "first"), grade=("grade", "max"), heard=("steth", lambda v: int((v != "N").any())),
+                              prosthesis=("echo", lambda v: int((v == "ME").any())),
+                              lesions=("echo", lambda v: "+".join(sorted(set(v) - {"N"})))).reset_index()
+    who["patient"], who["ill"] = "jordan/" + who.id.astype(int).astype(str), (who.grade >= 2).astype(int)
+    rows = []
+    for w in sorted(folder.rglob("*.wav")):
+        m = re.match(r"E_H_(\d+)_(\w)", w.stem)
+        rows.append({"rec_id": f"jordan/{w.stem}", "path": str(w), "patient": f"jordan/{m[1]}", "site": m[2]})
+    return pd.DataFrame(rows).drop_duplicates("rec_id"), who
+
+
+def young(folder: Path) -> pd.DataFrame:
+    """HSBP-DB: volunteers of 22.7 +- 2.0 years. RT050R3S100D065B076: at rest (EX: after exercise), person 50, session 3, 100/65, 76."""
+    import re
+    rows = []
+    for w in sorted(folder.rglob("*.wav")):
+        m = re.fullmatch(r"(RT|EX)(\d+)R(\d)S(\d+)D(\d+)B(\d+)", w.stem)
+        if m is None:
+            raise ValueError(f"unexpected file name: {w.name}")
+        rows.append({"rec_id": f"young/{w.stem}", "path": str(w), "patient": f"young/{m[2]}", "rest": int(m[1] == "RT"), "session": int(m[3]),
+                     "systolic": int(m[4]), "diastolic": int(m[5]), "b": int(m[6])})
+    return pd.DataFrame(rows)
+
+
+def lodo_threshold(m, x: np.ndarray, t: pd.DataFrame, specificity: float = 0.90) -> float:
+    """The alarm threshold: every database scored by a model of the others; its healthy recordings below it with this probability."""
+    from sklearn.base import clone
+    y, z = t.abnormal.to_numpy(), np.zeros(len(t))
+    for p in t.part.unique():
+        te = (t.part == p).to_numpy()
+        z[te] = clone(m).fit(x[~te], y[~te]).decision_function(x[te])
+    return float(np.quantile(z[y == 0], specificity))
+
+
+def external(a) -> None:
+    from sklearn.metrics import roc_auc_score
+    from . import dsp
+    from .foundation import Views
+    from .model import M2D
+    from .probe import bootstrap, weights_file
+    a.out.mkdir(parents=True, exist_ok=True)
+    rec, who = jordan(a.jordan)
+    kids = young(a.young)
+    print("Jordan:", len(rec), "recordings,", len(who), "people, ill", who.ill.sum(), "| young:", len(kids), "recordings,", kids.patient.nunique(),
+          "people, at rest", kids.rest.sum(), "| names", kids.rec_id.head(3).tolist(), flush=True)
+    new = pd.concat([rec.assign(rest=1), kids], ignore_index=True)
+    signals = [dsp.load(p) for p in new.path]
+    named = {s.split("=", 1)[0]: weights_file(Path(s.split("=", 1)[1])) for s in a.encoders}
+    heart = torch.load(named["heart"], map_location="cpu", weights_only=True)
+    views = Views(heart["view_mean"], heart["view_std"])
+    feats = {"simple": np.stack([simple(s) for s in signals])}
+    for n, w in named.items():
+        feats[n] = encode(M2D(3, 12, w).eval(), views, signals)
+    t = pd.read_csv(a.train / "recordings.csv")
+    y, group = t.abnormal.to_numpy(), t.group.to_numpy()
+    ok = who[who.prosthesis == 0].sort_values("patient").reset_index(drop=True)
+    yy = ok.ill.to_numpy()
+    report, preds, scores = {}, {}, new[["rec_id", "patient", "rest"]].copy()
+    by = lambda z, rows: pd.Series(z[rows], index=new.patient[rows]).groupby(level=0).mean()
+    isj, isy = new.rec_id.str.startswith("jordan/").to_numpy(), (new.rec_id.str.startswith("young/") & (new.rest == 1)).to_numpy()
+    if not isy.any():
+        isy = new.rec_id.str.startswith("young/").to_numpy()
+    for n, x in feats.items():
+        xt = np.load(a.train / f"features_{n}.npy")
+        m = model(y, group).fit(xt, y).best_estimator_
+        z = m.decision_function(x)
+        thr = lodo_threshold(m, xt, t)
+        person, fresh = by(z, isj).reindex(ok.patient), by(z, isy)
+        preds[n], scores[n] = person.to_numpy(), z
+        sent = person.to_numpy() >= thr
+        report[n] = {"threshold": thr, "sensitivity": float(sent[yy == 1].mean()), "specificity": float((~sent)[yy == 0].mean()),
+                     "young_alarms": float((fresh >= thr).mean()), "young_people": int(len(fresh))}
+        for part, sel in (("PhysioNet only", (t.set == "physionet2016").to_numpy()), ("BMD-HS only", (t.set == "bmdhs").to_numpy())):
+            q = model(y[sel], group[sel]).fit(xt[sel], y[sel])
+            report[n][f"AUROC, trained on {part}"] = float(roc_auc_score(yy, by(q.decision_function(x), isj).reindex(ok.patient)))
+    preds["age"] = ok.age.to_numpy(float)
+    boot = bootstrap(yy, preds, ok.patient.to_numpy(), a.bootstrap)
+    h = preds["heart"]
+    for k in ("MR", "TR", "AR"):                                   # which valve: the ill with this lesion against all who are not ill
+        sel = (yy == 0) | ok.lesions.str.contains(k).to_numpy()
+        report["heart"][f"AUROC, ill with {k}"] = [float(roc_auc_score(yy[sel], h[sel])), int(yy[sel].sum())]
+    alarms = int(ok.heard.sum())                                    # as many people sent as the doctor sent
+    top = np.argsort(-h)[:alarms]
+    report["doctor"] = {"found": int(ok.heard[yy == 1].sum()), "ill": int(yy.sum()), "false": int(ok.heard[yy == 0].sum()), "others": int((yy == 0).sum())}
+    report["heart_at_the_doctors_number_of_alarms"] = {"alarms": alarms, "found": int(yy[top].sum())}
+    a_, lo = boot["auroc"]["heart"]["value"], boot["auroc"]["heart"]["ci95"][0]
+    checks = {"auroc >= 0.80": a_ >= 0.80, "lower bound >= 0.70": lo >= 0.70, "better than simple": a_ > boot["auroc"]["simple"]["value"],
+              "young alarms <= 10%": report["heart"]["young_alarms"] <= 0.10}
+    report.update(bootstrap=boot, checks={k: bool(v) for k, v in checks.items()}, offered_in_the_product=bool(all(checks.values())))
+    scores.to_csv(a.out / "external_scores.csv", index=False)
+    ok.to_csv(a.out / "external_people.csv", index=False)
+    (a.out / "external_report.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps(report, indent=1), flush=True)
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="command", required=True)
@@ -211,8 +320,15 @@ def main() -> None:
     v.add_argument("--out", type=Path, required=True)
     v.add_argument("--bootstrap", type=int, default=1000)
     v.add_argument("--repeats", type=int, default=3)
+    x = sub.add_parser("external")
+    x.add_argument("--jordan", type=Path, required=True)
+    x.add_argument("--young", type=Path, required=True)
+    x.add_argument("--train", type=Path, required=True, help="the folder of extract: recordings.csv and features_*.npy")
+    x.add_argument("--encoders", nargs="+", required=True)
+    x.add_argument("--out", type=Path, required=True)
+    x.add_argument("--bootstrap", type=int, default=2000)
     a = p.parse_args()
-    extract(a) if a.command == "extract" else evaluate(a)
+    {"extract": extract, "evaluate": evaluate, "external": external}[a.command](a)
 
 
 if __name__ == "__main__":
