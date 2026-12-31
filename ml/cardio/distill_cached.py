@@ -10,7 +10,11 @@ in every epoch, half of them with other household noise or speech (0-20 dB, the 
 clean answer from a noisy recording. A mixed bag has no label of its own: it teaches through the teacher alone.
 Nobody of the held-out fold is heard by the teacher or by the student: the out-of-fold answers stay honest.
 
-  python -m cardio.distill_cached --root data --teacher <run> --noise data --out runs/mid --folds 0 --hours 10.5
+The two halves may run on different machines: "answers" needs the teacher (a gigabyte of weights), "train" needs only its answers, a few
+hundred kilobytes. The crops are drawn from fixed seeds; a sample of them travels with the answers and must match, or the training stops.
+
+  python -m cardio.distill_cached answers --root data --teacher <run> --out runs/answers --folds 0 1 2 3 4
+  python -m cardio.distill_cached train --root data --answers runs/answers --noise data --out runs/mid --folds 0 --hours 5.3 --sessions 2
 """
 import argparse
 import json
@@ -115,53 +119,92 @@ def seconds_per_step(model: HeartNet, ds: CachedBags, batch: int, loss, steps: i
     return best[0]
 
 
-def train_fold(df: pd.DataFrame, signals: dict, noise: list[np.ndarray], fold: int, a, started: float) -> None:
-    out = a.out / f"fold{fold}"
-    if (out / "done.json").exists():
-        print(f"fold {fold}: already done")
-        return
-    out.mkdir(parents=True, exist_ok=True)
+def kept_bags(df: pd.DataFrame, signals: dict, fold: int, a):
+    """The training people of the fold and their kept crops: the same on every machine, from the seeds."""
     a.cache.mkdir(parents=True, exist_ok=True)
-    torch.manual_seed(a.seed + fold)
     b = bags(df[df.fold != str(fold)])
     weights = sampling_weights(b)
     x, t, marks = draw(b, signals, weights, a.repeats, a.seed + fold, a.cache)
     print(f"fold {fold}: {len(b)} patients, {len(t)} bags kept, {t.mixed.mean():.0%} mixed", flush=True)
-    kept = out / "answers.npz"                                       # small, and hours of work: a restart does not ask again
-    if kept.exists() and len(np.load(kept)["bag"]) == len(x):
-        answers = tuple(np.load(kept)[k] for k in ("bag", "murmur", "type"))
-    else:
-        teacher = load_teacher(a.teacher, fold, torch.device("cpu"))
-        teacher.frontend.fast = True
-        answers = ask(teacher, x)
-        np.savez(kept, bag=answers[0], murmur=answers[1], type=answers[2])
-        del teacher
+    return b, x, t, marks
+
+
+def sample(x: np.ndarray) -> np.ndarray:
+    """Every 1000th value of every crop: enough to tell that two machines drew the same ones."""
+    return np.asarray(x[:, :, ::1000], np.float16)
+
+
+def answer_fold(df: pd.DataFrame, signals: dict, fold: int, a) -> None:
+    f = a.out / f"answers{fold}.npz"
+    if f.exists():
+        print(f"fold {fold}: already answered")
+        return
+    _, x, t, _ = kept_bags(df, signals, fold, a)
+    teacher = load_teacher(a.teacher, fold, torch.device("cpu"))
+    teacher.frontend.fast = True
+    bag, murmur, kind = ask(teacher, x)
+    np.savez_compressed(f, bag=bag, murmur=murmur, type=kind, sample=sample(x), patient=t.patient.to_numpy(str), repeats=a.repeats, seed=a.seed)
+    print(f"fold {fold}: answered", flush=True)
+
+
+def read_answers(f: Path, x: np.ndarray, t: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    z = np.load(f)
+    if z["patient"].tolist() != t.patient.tolist():
+        raise RuntimeError(f"{f}: the answers are about other patients")
+    same = np.isclose(z["sample"], sample(x), atol=0.02).all(axis=(1, 2))
+    if same.mean() < 0.999:                                         # rounding may differ between machines, the draw may not
+        raise RuntimeError(f"{f}: {(~same).sum()} of {len(same)} crops are not the ones the teacher heard")
+    return z["bag"], z["murmur"], z["type"]
+
+
+def train_fold(df: pd.DataFrame, signals: dict, noise: list[np.ndarray], fold: int, a, started: float) -> bool:
+    """True when the fold is finished; False when the time ran out and last.pt waits for the next session."""
+    out = a.out / f"fold{fold}"
+    if (out / "done.json").exists():
+        print(f"fold {fold}: already done")
+        return True
+    out.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(a.seed + fold)
+    b, x, t, marks = kept_bags(df, signals, fold, a)
+    answers = read_answers(a.answers / f"answers{fold}.npz", x, t)
     ds = CachedBags(x, t, marks, answers, noise, a.seed + fold, a.noise_share, (a.snr_low, a.snr_high))
     student = HeartNet(a.backbone, pretrained=not a.no_pretrained)
     student.frontend.fast = True                                    # the FFT form of the same spectrum: a CPU's convolution is far slower
     loss = partial(criterion, defect_weight=type_weights(b), alpha=a.alpha, t=a.temperature)
-    if a.epochs is None:                                            # as many epochs as the time left allows; the schedule ends with them
+    plan = out / "plan.json"
+    session = a.hours * 3600 - (time.time() - started) - a.reserve * 60
+    if a.epochs is None and plan.exists():                          # a later session: the schedule was decided by the first one
+        a.epochs = json.loads(plan.read_text())["epochs"]
+        seconds_per_step(student, ds, a.batch, loss, steps=2)       # sets the better thread count of this machine
+    elif a.epochs is None:                                          # as many epochs as all sessions allow; the schedule ends with them
         step = seconds_per_step(student, ds, a.batch, loss)
-        left = a.hours * 3600 - (time.time() - started) - a.reserve * 60
-        a.epochs = int(np.clip(left / (step * (a.bags // a.batch) * 1.1), a.min_epochs, a.max_epochs))
-        print(f"{left / 3600:.1f} h left: {a.epochs} epochs", flush=True)
+        total = session * a.sessions
+        a.epochs = int(np.clip(total / (step * (a.bags // a.batch) * 1.15), a.min_epochs, a.max_epochs))
+        print(f"{total / 3600:.1f} h in {a.sessions} session(s): {a.epochs} epochs", flush=True)
+    plan.write_text(json.dumps({"epochs": a.epochs}))
+    a.until = time.time() + session - 60 * a.margin
     a.mixup = 0.0                                                    # mixed already, when the teacher listened
     ema = fit(student, ds, t["draw"].to_numpy() / a.repeats, a.bags, loss, a, fold, out, torch.device("cpu"))
+    if ema is None:
+        return False
     va = df[df.fold == str(fold)]
     if len(va):
         predict(ema, va, signals, torch.device("cpu"), batch=32).to_csv(out / "oof.csv", index=False)
-    (out / "done.json").write_text(json.dumps({"epochs": a.epochs, "backbone": a.backbone, "teacher": a.teacher.name, "alpha": a.alpha,
+    (out / "done.json").write_text(json.dumps({"epochs": a.epochs, "backbone": a.backbone, "teacher": a.answers.name, "alpha": a.alpha,
                                                "temperature": a.temperature, "repeats": a.repeats, "noise_share": a.noise_share,
                                                "snr_db": [a.snr_low, a.snr_high]}))
+    return True
 
 
 def main() -> None:
     from .noise_eval import clips
     started = time.time()
     p = argparse.ArgumentParser()
+    p.add_argument("command", choices=("answers", "train"))
     p.add_argument("--root", type=Path, default=Path("data"))
-    p.add_argument("--teacher", type=Path, required=True)
-    p.add_argument("--noise", type=Path, required=True)
+    p.add_argument("--teacher", type=Path, help="answers: the run with fold*/model.pt of the teacher")
+    p.add_argument("--answers", type=Path, help="train: the folder with answers<fold>.npz")
+    p.add_argument("--noise", type=Path, help="train: folder with noise recordings (the training part is used)")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--cache", type=Path, default=Path("cache_distill"), help="the kept crops: about 850 MB, not a result")
     p.add_argument("--backbone", default="tf_efficientnetv2_b0.in1k")
@@ -170,8 +213,10 @@ def main() -> None:
     p.add_argument("--repeats", type=int, default=10, help="bags kept per patient")
     p.add_argument("--bags", type=int, default=2400, help="bags per epoch")
     p.add_argument("--batch", type=int, default=24)
-    p.add_argument("--hours", type=float, default=10.5, help="for everything; decides the number of epochs")
-    p.add_argument("--reserve", type=float, default=40, help="minutes kept for the evaluation")
+    p.add_argument("--hours", type=float, default=5.3, help="one session, everything included; decides the number of epochs")
+    p.add_argument("--sessions", type=int, default=1, help="sessions planned: the first one decides the schedule for all")
+    p.add_argument("--reserve", type=float, default=25, help="minutes of every session kept for the evaluation")
+    p.add_argument("--margin", type=float, default=15, help="an epoch is started only this many minutes before the session's end")
     p.add_argument("--epochs", type=int, help="fixed instead of decided by the time")
     p.add_argument("--min-epochs", type=int, default=10)
     p.add_argument("--max-epochs", type=int, default=40)
@@ -191,11 +236,15 @@ def main() -> None:
     if a.people:
         few = df.drop_duplicates("patient").groupby(["dataset", "fold", "pathology"]).head(a.people).patient
         df = df[df.patient.isin(few)].reset_index(drop=True)
+    signals = load_signals(df, a.root)
+    if a.command == "answers":
+        for fold in a.folds:
+            answer_fold(df, signals, fold, a)
+        return
     noise = clips(a.noise, part="train")
     print(f"{df.patient.nunique()} patients, {len(noise)} noise clips (training part)", flush=True)
-    signals = load_signals(df, a.root)
-    for fold in a.folds:
-        train_fold(df, signals, noise, fold, a, started)
+    finished = [train_fold(df, signals, noise, fold, a, started) for fold in a.folds]
+    print("finished" if all(finished) else "paused", flush=True)
 
 
 if __name__ == "__main__":

@@ -171,7 +171,7 @@ def outputs(model, teacher, x):
 def fit(model, ds, weights: np.ndarray, per_epoch: int, criterion, a, fold: int, out: Path, device, teacher=None):
     """Fixed epoch budget + EMA weights, resumable after every epoch. No checkpoint selection on the validation fold, so out-of-fold scores
     stay honest. criterion(model.bag(x), *labels); with a teacher (cardio.distill) criterion((model.bag(x), teacher.bag(x)), *labels).
-    Saves model.pt and returns the EMA model."""
+    Saves model.pt and returns the EMA model; None when it stopped at the time a.until with last.pt to resume from."""
     dl = DataLoader(ds, a.batch, sampler=WeightedRandomSampler(torch.from_numpy(weights), per_epoch, replacement=True),
                     drop_last=per_epoch > a.batch, num_workers=a.workers, pin_memory=device.type == "cuda")
     ema = copy.deepcopy(model).eval()
@@ -222,6 +222,9 @@ def fit(model, ds, weights: np.ndarray, per_epoch: int, criterion, a, fold: int,
         tmp = ck.with_suffix(".tmp")
         torch.save({**{k: obj.state_dict() for k, obj in parts}, "epoch": epoch}, tmp)
         tmp.replace(ck)
+        if epoch + 1 < a.epochs and time.time() > getattr(a, "until", float("inf")):
+            print(f"fold {fold}: paused after epoch {epoch + 1}, resumes from {ck.name}", flush=True)
+            return None
     torch.save({k: v.half() if v.is_floating_point() else v for k, v in ema.state_dict().items()}, out / "model.pt")   # half the size
     ck.unlink(missing_ok=True)
     return ema

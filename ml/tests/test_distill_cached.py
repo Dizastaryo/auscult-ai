@@ -1,9 +1,11 @@
 """cardio.distill_cached: the teacher answers once on clean crops, the student learns from noisy ones; no held-out person is heard."""
 import argparse
 import json
+import time
 
 import numpy as np
 import pandas as pd
+import pytest
 import torch
 
 from cardio import distill_cached as dc
@@ -68,16 +70,36 @@ def test_a_fold_is_trained_without_its_held_out_people(tmp_path, monkeypatch):
     (run / "fold0/done.json").write_text(json.dumps({"backbone": "cnn4"}))
     heard = []
     monkeypatch.setattr(dc, "augment", lambda s, rng: (heard.append(id(s)), s[:WINDOW])[1])
-    a = argparse.Namespace(out=tmp_path / "out", cache=tmp_path / "cache", seed=0, repeats=1, teacher=run, noise_share=0.5, snr_low=0.0, snr_high=20.0,
-                           backbone="cnn4", no_pretrained=True, alpha=0.7, temperature=2.0, epochs=None, hours=1.0, reserve=0.0, bags=4, batch=2,
-                           min_epochs=1, max_epochs=2, lr=1e-3, workers=0)
-    dc.train_fold(df, signals, [np.random.default_rng(1).normal(0, 1, 3000).astype(np.float32)], 0, a, __import__("time").time())
+    a = argparse.Namespace(out=tmp_path / "answers", cache=tmp_path / "cache1", seed=0, repeats=1, teacher=run, answers=tmp_path / "answers",
+                           noise_share=0.5, snr_low=0.0, snr_high=20.0, backbone="cnn4", no_pretrained=True, alpha=0.7, temperature=2.0, epochs=None,
+                           hours=1.0, sessions=2, reserve=0.0, margin=0.0, bags=4, batch=2, min_epochs=1, max_epochs=3, lr=1e-3, workers=0)
+    a.out.mkdir()
+    dc.answer_fold(df, signals, 0, a)
+    noise = [np.random.default_rng(1).normal(0, 1, 3000).astype(np.float32)]
+    a.out, a.cache = tmp_path / "out", tmp_path / "cache2"             # another machine: only the answers are taken along
+    now = time.time()
+    (tmp_path / "out/fold0").mkdir(parents=True)
+    (tmp_path / "out/fold0/plan.json").write_text('{"epochs": 3}')      # decided by an earlier session
+    assert not dc.train_fold(df, signals, noise, 0, a, now - 3600)      # no time left: one epoch, then a pause
+    assert (tmp_path / "out/fold0/last.pt").exists() and not (tmp_path / "out/fold0/done.json").exists()
+    a.epochs, a.cache = None, tmp_path / "cache3"
+    assert dc.train_fold(df, signals, noise, 0, a, now)                 # the next session goes on with the same schedule
     held = {id(signals[r]) for r in df.rec_id[df.fold == "0"]}
     assert heard and not held & set(heard)
     oof = pd.read_csv(tmp_path / "out/fold0/oof.csv")
     assert set(oof.patient) == set(df.patient[df.fold == "0"]) and np.isfinite(oof.logit).all()
     done = json.loads((tmp_path / "out/fold0/done.json").read_text())
-    assert done["epochs"] == 2 and done["backbone"] == "cnn4" and (tmp_path / "out/fold0/model.pt").exists()
+    assert done["epochs"] == 3 and done["backbone"] == "cnn4" and (tmp_path / "out/fold0/model.pt").exists()
+
+
+def test_answers_about_other_crops_are_refused(tmp_path):
+    df, signals = _people(4)
+    b = bags(df)
+    x, t, _ = dc.draw(b, signals, sampling_weights(b), 1, 0, tmp_path)
+    np.savez(tmp_path / "a.npz", bag=np.zeros(len(x)), murmur=np.zeros((len(x), BAG, 3)), type=np.zeros((len(x), 3)), sample=dc.sample(x), patient=t.patient.to_numpy(str))
+    assert len(dc.read_answers(tmp_path / "a.npz", x, t)[0]) == len(x)
+    with pytest.raises(RuntimeError, match="not the ones the teacher heard"):
+        dc.read_answers(tmp_path / "a.npz", -np.asarray(x), t)
 
 
 def test_the_fast_spectrum_is_the_same_in_training():
