@@ -219,7 +219,8 @@ def jordan(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     for w in sorted(folder.rglob("*.wav")):
         m = re.match(r"E_H_(\d+)_(\w)", w.stem)
         rows.append({"rec_id": f"jordan/{w.stem}", "path": str(w), "patient": f"jordan/{m[1]}", "site": m[2]})
-    return pd.DataFrame(rows).drop_duplicates("rec_id"), who
+    rec = pd.DataFrame(rows).drop_duplicates("rec_id")
+    return rec, who[who.patient.isin(rec.patient)].reset_index(drop=True)      # four people of the table have no recordings (none is ill)
 
 
 def young(folder: Path) -> pd.DataFrame:
@@ -264,6 +265,8 @@ def external(a) -> None:
     feats = {"simple": np.stack([simple(s) for s in signals])}
     for n, w in named.items():
         feats[n] = encode(M2D(3, 12, w).eval(), views, signals)
+        np.save(a.out / f"external_{n}.npy", feats[n])
+    new.drop(columns="path").to_csv(a.out / "external_recordings.csv", index=False)
     t = pd.read_csv(a.train / "recordings.csv")
     y, group = t.abnormal.to_numpy(), t.group.to_numpy()
     ok = who[who.prosthesis == 0].sort_values("patient").reset_index(drop=True)

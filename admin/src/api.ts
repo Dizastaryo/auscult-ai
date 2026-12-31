@@ -206,7 +206,7 @@ export interface ResultCard {
     adult?: {
       rhythm: { verdict: string; probability: number }
       pulse: { bpm: number | null; flag: string | null }
-      pump: { verdict: string; score: number | null; ef_estimate: number | null }
+      pump: { verdict: string; score: number | null; ef_estimate: number | null; reason?: string | null }
     } | null
   }
 }

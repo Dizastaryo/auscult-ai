@@ -91,7 +91,7 @@ function ResultPanel({ id, onClose }: { id: string; onClose: () => void }) {
             )}
             {a.adult && (
               <>
-                <span>насосная функция</span><b>{ZONE[a.adult.pump.verdict]}</b>
+                <span>насосная функция</span><b>{a.adult.pump.reason === 'under_40' ? 'до 40 лет не оцениваем' : ZONE[a.adult.pump.verdict]}</b>
                 <span>ритм</span><b>{RHYTHM[a.adult.rhythm.verdict] ?? a.adult.rhythm.verdict}</b>
                 <span>пульс</span><b className="mono">{a.adult.pulse.bpm ? `${Math.round(a.adult.pulse.bpm)} уд/мин` : '—'}{a.adult.pulse.flag ? ` · ${a.adult.pulse.flag === 'slow' ? 'редкий' : 'частый'}` : ''}</b>
               </>

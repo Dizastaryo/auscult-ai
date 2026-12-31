@@ -2,10 +2,12 @@
 import io
 import json
 import runpy
+import sys
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SKIP = "--skip-served" in sys.argv                     # the served models' part is done already
 V = runpy.run_path(str(ROOT / "tools/kaggle_valve.py"))
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -17,7 +19,8 @@ DS = ROOT / "runs/kaggle/served-dataset"            # a private dataset: a kerne
 DS.mkdir(parents=True, exist_ok=True)
 (DS / "served.bin").write_bytes(buf.getvalue())       # a zip under another name, so Kaggle leaves it whole
 (DS / "dataset-metadata.json").write_text(json.dumps({"title": "tynda-served", "id": f"{V['USER']}/tynda-served", "licenses": [{"name": "other"}]}))
-BODY = f'''zipfile.ZipFile(next(pathlib.Path("/kaggle/input").rglob("served.bin"))).extractall(W)
+BODY = f'''SKIP_SERVED = {SKIP}
+zipfile.ZipFile(next(pathlib.Path("/kaggle/input").rglob("served.bin"))).extractall(W)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "av", "openpyxl", "fastapi", "sqlalchemy", "python-multipart", "httpx", "anthropic"], check=True)
 import hashlib, urllib.request
 N = W / "new"; N.mkdir()
@@ -37,10 +40,10 @@ heart = [p for p in I.rglob("encoder.pth") if p.parent.name == "heart"][0]
 train = [p for p in I.rglob("features_simple.npy") if (p.parent / "features_heart.npy").exists() and (p.parent / "features_audioset.npy").exists()][0].parent
 OUT = pathlib.Path("/kaggle/working/external"); OUT.mkdir(exist_ok=True)
 (W / "served.py").write_text(\'\'\'SERVED_CODE\'\'\')
-one = subprocess.Popen([sys.executable, str(W / "served.py"), str(N), str(OUT)], env={{**os.environ, "OMP_NUM_THREADS": "1", "HEARTAPI_OPTIMIZE": "0", "PYTHONPATH": str(W)}})
+one = None if SKIP_SERVED else subprocess.Popen([sys.executable, str(W / "served.py"), str(N), str(OUT)], env={{**os.environ, "OMP_NUM_THREADS": "1", "HEARTAPI_OPTIMIZE": "0", "PYTHONPATH": str(W)}})
 run("-m", "cardio.adult_valve", "external", "--jordan", N / "jordan", "--young", N / "young", "--train", train, "--out", OUT,
     "--encoders", f"heart={{heart}}", f"audioset={{W}}/data/m2d")
-assert one.wait() == 0, "the served models' part failed"
+assert one is None or one.wait() == 0, "the served models' part failed"
 '''
 SERVED_CODE = '''
 import sys, pandas as pd

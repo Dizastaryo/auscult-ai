@@ -56,17 +56,17 @@ def test_the_unseen_sets_are_read_by_people_and_echo(tmp_path):
     x = np.zeros(4000, np.float32)
     rows = [[1, 40, "F", "A", "N", None, "N", None, None], [None, None, None, "M", "N", None, "MR", 2, None],
             [2, 60, "M", "A", "N", None, "N", None, None], [None, None, None, "T", "TR", None, "tr ", 0, None],
-            [3, 70, "M", "A", "ME", None, "ME", None, None]]
+            [3, 70, "M", "A", "ME", None, "ME", None, None], [4, 50, "F", "A", "N", None, "N", None, None]]
     (tmp_path / "j/N").mkdir(parents=True)
     (tmp_path / "j/MR").mkdir()
     pd.DataFrame(rows, columns=[f"c{i}" for i in range(9)]).to_excel(tmp_path / "j/a.xlsx", index=False)
-    for f in ("N/E_H_1_A.wav", "MR/E_H_1_M.wav", "N/E_H_2_A.wav"):
+    for f in ("N/E_H_1_A.wav", "MR/E_H_1_M.wav", "N/E_H_2_A.wav", "N/E_H_3_A.wav"):      # person 4 has no recording
         sf.write(tmp_path / "j" / f, x, 4000)
     rec, who = av.jordan(tmp_path / "j")
     who = who.set_index("patient")
     assert who.ill.to_dict() == {"jordan/1": 1, "jordan/2": 0, "jordan/3": 0} and who.heard.to_dict() == {"jordan/1": 0, "jordan/2": 1, "jordan/3": 1}
     assert who.lesions["jordan/2"] == "TR" and who.prosthesis["jordan/3"] == 1 and who.age["jordan/1"] == 40
-    assert set(rec.patient) == {"jordan/1", "jordan/2"}
+    assert set(rec.patient) == set(who.index)
     (tmp_path / "y").mkdir()
     sf.write(tmp_path / "y/RT050R3S100D065B076.wav", x, 4000)
     r = av.young(tmp_path / "y").iloc[0]

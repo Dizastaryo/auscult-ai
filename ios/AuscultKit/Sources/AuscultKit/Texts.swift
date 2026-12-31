@@ -195,7 +195,7 @@ public enum Texts {
         var note: String?
         if c.reliability == "limited" {
             note = c.branch == .adult
-                ? L("Модель для взрослых точнее всего после 40 лет. Для этого возраста результат ориентировочный.")
+                ? L("До 40 лет мы оцениваем по звуку только ритм и пульс. Насосную функцию модель умеет слышать у людей старше.")
                 : L("В 15–17 лет у детской модели меньше данных. Результат ориентировочный.")
         }
         if c.branch == .child, let ch = c.child {
@@ -227,7 +227,7 @@ public enum Texts {
             if a.pulseFlag == "slow" { pulse += L(" · редкий") }
             if a.pulseFlag == "fast" { pulse += L(" · частый") }
             rows.append(.init(label: L("Пульс"), value: pulse, mono: a.pulseBpm != nil))
-            let pump = ["no_signs": L("снижения нет"), "signs": L("есть признаки снижения"), "unclear": L("неясно"), "not_available": L("нет модели")][a.pumpingFunction] ?? a.pumpingFunction
+            let pump = ["no_signs": L("снижения нет"), "signs": L("есть признаки снижения"), "unclear": L("неясно"), "not_available": c.reliability == "limited" ? L("до 40 лет не оцениваем") : L("нет модели")][a.pumpingFunction] ?? a.pumpingFunction
             rows.append(.init(label: L("Насосная функция"), value: pump, good: a.pumpingFunction == "no_signs"))
         }
         rows.append(recordings)
