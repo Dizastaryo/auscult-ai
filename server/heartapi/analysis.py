@@ -10,7 +10,7 @@ import numpy as np
 from .audio import MAX_SECONDS, MIN_SECONDS, AudioError, Decoded, decode
 from .i18n import t
 from .engine import Engine
-from .schemas import URGENT, AdultResult, Analysis, Branch, ChildResult, Quality, Recording, Reliability, Site, Symptom, Zone
+from .schemas import URGENT, AdultResult, Analysis, Branch, ChildResult, Pump, Quality, Recording, Reliability, Site, Symptom, Zone
 
 MAX_FILES, MAX_BYTES = 4, 12 * 2 ** 20
 CHILD_FROM_MONTHS, ADULT_FROM_YEARS, LIMITED_CHILD_FROM, RELIABLE_ADULT_FROM = 3, 18, 15, 40
@@ -48,6 +48,19 @@ def envelope(signal: np.ndarray, n: int = ENVELOPE) -> list[float]:
     v = np.array([float(np.sqrt(np.mean(p.astype(np.float64) ** 2))) for p in parts])
     top = float(np.percentile(v, 99)) or 1.0
     return [round(float(x), 3) for x in np.clip(v / top, 0, 1)]
+
+
+def judged_for_age(adult: AdultResult, years: float) -> AdultResult:
+    """What the adult models may say to a person under RELIABLE_ADULT_FROM. They learnt from patients of about 60. Tested on 50 healthy
+    volunteers of 22.7 +- 2 years (HSBP-DB, ml/docs/adult_valve.md) they alarmed 18-22% with a reduced pumping function and 10-22% with an
+    irregular rhythm, far above the promised 10%, and a reduced ejection fraction is very rare at that age. So:
+    - the pumping function is not judged by the sound at all; complaints and risk factors still lead to a doctor (clinical.need);
+    - an uneven rhythm is "unclear", not "irregular": breathing changes the rhythm of a young heart, which a sound alone cannot tell from
+      an arrhythmia. It is recorded again, and a second unclear answer or complaints lead to an ECG."""
+    if years >= RELIABLE_ADULT_FROM:
+        return adult
+    rhythm = adult.rhythm if adult.rhythm.verdict != "irregular" else adult.rhythm.model_copy(update={"verdict": "unclear"})
+    return adult.model_copy(update={"pump": Pump(verdict=Zone.not_available, reason="under_40"), "rhythm": rhythm})
 
 
 def overall(a: Analysis) -> str:
@@ -124,7 +137,7 @@ class Analyzer:
                 if branch == Branch.child:
                     child, attention = await asyncio.to_thread(e.child, usable)
                 else:
-                    adult = await asyncio.to_thread(e.adult, usable)
+                    adult = judged_for_age(await asyncio.to_thread(e.adult, usable), age_months / 12)
                 if e.auscultation is not None:        # beats, pulse, the murmur's loudness (children) and how clean each recording is
                     heard = await asyncio.to_thread(e.auscultation, usable, branch == Branch.child)
         finally:

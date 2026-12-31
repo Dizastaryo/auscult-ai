@@ -750,3 +750,12 @@ def test_a_deployed_server_never_has_the_test_login():
     from pathlib import Path
     compose = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text(encoding="utf-8")
     assert 'AUTH_MOCK: "0"' in compose
+
+
+def test_a_clean_answer_under_forty_says_what_was_not_judged():
+    from heartapi.chats import FALLBACK_EXPLAIN, fallback_explain
+    from heartapi.i18n import KK
+    young = {"adult": {"pump": {"verdict": "not_available", "reason": "under_40"}}}
+    assert fallback_explain("no_signs", "good", young) == FALLBACK_EXPLAIN["no_signs_young"] and FALLBACK_EXPLAIN["no_signs_young"] in KK
+    assert fallback_explain("no_signs", "good", {"adult": {"pump": {"verdict": "no_signs", "reason": None}}}) == FALLBACK_EXPLAIN["no_signs"]
+    assert fallback_explain("no_signs", "good", {"child": {}, "adult": None}) == fallback_explain("no_signs", "good") == FALLBACK_EXPLAIN["no_signs"]

@@ -99,6 +99,7 @@ class Pump(BaseModel):
     verdict: Zone
     score: float | None = None
     ef_estimate: float | None = Field(default=None, description="rough estimate of the ejection fraction, 0..1; for the report, not a measurement")
+    reason: str | None = Field(default=None, description="why not_available: under_40 (analysis.judged_for_age); None: no model")
 
 
 class AdultResult(BaseModel):

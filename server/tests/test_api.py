@@ -358,3 +358,25 @@ def test_a_guarantee_next_to_a_model_decides_its_zone(models, tmp_path):
         child = post(c, 60, wav(heart())).json()
         adult = post(c, 50 * 12, wav(heart())).json()
     assert child["child"]["verdict"] == "unclear" and adult["adult"]["pump"]["verdict"] == "unclear"
+
+
+def test_under_forty_the_pumping_function_is_not_judged_by_the_sound(client):
+    """ml/docs/adult_valve.md: the adult models alarmed one in five healthy people of about 22."""
+    young, older = (post(client, years * 12, wav(heart())).json()["adult"] for years in (22, 60))
+    assert young["pump"] == {"verdict": "not_available", "score": None, "ef_estimate": None, "reason": "under_40"}
+    assert older["pump"]["verdict"] != "not_available" and older["pump"]["reason"] is None
+    assert young["rhythm"]["verdict"] == "regular" and young["pulse"]["bpm"] == older["pulse"]["bpm"]          # the rest is as it was
+
+
+def test_an_uneven_rhythm_under_forty_is_unclear_not_an_alarm():
+    from heartapi.analysis import judged_for_age
+    from heartapi.clinical import Urgency, need
+    from heartapi.schemas import AdultResult, Pulse, Pump, Rhythm, Zone
+    r = AdultResult(rhythm=Rhythm(verdict="irregular", probability=0.8), pulse=Pulse(bpm=None, flag=None), pump=Pump(verdict=Zone.signs, score=0.7))
+    assert judged_for_age(r, 40) == r
+    a = judged_for_age(r, 22)
+    assert a.rhythm.verdict == "unclear" and a.rhythm.probability == 0.8 and a.pump.verdict == Zone.not_available
+    brief = {"verdict": "unclear", "adult": {"pumping_function": "not_available", "rhythm": "unclear"}}
+    assert need(False, brief, [], []).urgency == Urgency.routine                                      # first: record again
+    assert "ecg" in need(False, brief, ["palpitations"], []).tests and need(False, brief, ["palpitations"], []).urgency == Urgency.weeks
+    assert "ecg" in need(False, brief, [], [], repeated_unclear=True).tests

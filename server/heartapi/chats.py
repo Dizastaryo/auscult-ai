@@ -496,6 +496,8 @@ def brief(a: Analysis) -> dict:
     if a.adult:
         out["adult"] = {"pumping_function": a.adult.pump.verdict.value, "rhythm": a.adult.rhythm.verdict,
                         "pulse_bpm": round(a.adult.pulse.bpm) if a.adult.pulse.bpm else None, "pulse_flag": a.adult.pulse.flag}
+        if a.adult.pump.reason:
+            out["adult"]["pumping_function_not_judged_because"] = a.adult.pump.reason
     return out
 
 
@@ -510,8 +512,11 @@ def card(r: Result) -> dict:
     return out
 
 
-def fallback_explain(verdict: str, recording_quality: str | None) -> str:
-    """The prepared text when the assistant is not there; an unclear answer says whether the recording or the sound was the reason."""
+def fallback_explain(verdict: str, recording_quality: str | None, analysis: dict | None = None) -> str:
+    """The prepared text when the assistant is not there; an unclear answer says whether the recording or the sound was the reason, and a
+    clean one to an adult under 40 says what was not judged."""
+    if verdict == "no_signs" and (((analysis or {}).get("adult") or {}).get("pump") or {}).get("reason") == "under_40":
+        return t(FALLBACK_EXPLAIN["no_signs_young"])
     if verdict == "unclear" and recording_quality in ("good", "poor"):
         return t(FALLBACK_EXPLAIN["unclear_noisy" if recording_quality == "poor" else "unclear_clean"])
     return t(FALLBACK_EXPLAIN[verdict])
@@ -519,6 +524,7 @@ def fallback_explain(verdict: str, recording_quality: str | None) -> str:
 
 FALLBACK_EXPLAIN = {
     "no_signs": "Модель не услышала признаков, которые требуют проверки сердца. Это не гарантия: если появятся одышка, обмороки или боль в груди, обратитесь к врачу.",
+    "no_signs_young": "Ритм по звуку ровный. Насосную функцию сердца в возрасте до 40 лет мы по звуку не оцениваем: модель училась на людях старше и у молодых может ошибаться. Если есть одышка, боль в груди, перебои или обмороки, покажитесь врачу и сделайте ЭКГ.",
     "unclear": "Звук оказался на границе: по нему нельзя уверенно сказать ни «есть признаки», ни «признаков нет», или запись недостаточно чистая. Запишите ещё раз в тишине, плотно прижав стетоскоп к коже, по 20–30 секунд в каждой из четырёх точек. Если снова будет «неясно» или есть жалобы, покажитесь врачу в ближайшие недели.",
     "unclear_noisy": 'Запись получилась шумной: удары сердца на ней плохо отличаются от посторонних звуков, поэтому нельзя уверенно сказать ни «есть признаки», ни «признаков нет». О сердце это ничего плохого не говорит. Запишите ещё раз: в тишине, без разговоров, стетоскоп плотно на голую кожу, не двигаясь, по 20–30 секунд в каждой из четырёх точек. Если снова будет «неясно» или есть жалобы, покажитесь врачу в ближайшие недели.',
     "unclear_clean": 'Запись чистая, но сам звук оказался на границе: по нему нельзя уверенно сказать ни «есть признаки», ни «признаков нет». Запишите ещё раз так же внимательно, по 20–30 секунд в каждой из четырёх точек. Если снова будет «неясно» или есть жалобы, покажитесь врачу в ближайшие недели.',
@@ -830,7 +836,7 @@ async def recordings(chat_id: str, request: Request, files: list[UploadFile] = F
         out = [message_out(m) for m in rows]
     if explain == "later":
         return {"messages": out, "explain": True}
-    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=fallback_explain(verdict, a.recording_quality))}
+    return {"messages": out + await run_turn(request, user, chat_id, new, fallback=fallback_explain(verdict, a.recording_quality, a.model_dump(mode="json")))}
 
 
 @router.post("/chats/{chat_id}/explain")
@@ -843,7 +849,7 @@ async def explain_result(chat_id: str, request: Request, user: User = Depends(cu
         last = rows[-1] if rows else None
         verdict = c.verdict or "unclear"
         latest = s.scalars(select(Result).where(Result.chat_id == c.id).order_by(Result.created_at.desc()).limit(1)).first()
-        quality = (latest.analysis or {}).get("recording_quality") if latest else None
+        stored = (latest.analysis or {}) if latest else {}
         waiting = last is not None and last.role == "user" and last.llm[-1]["role"] == "system"
         last_id, new = (last.id, list(last.llm)) if waiting else (None, [])
     if not waiting:
@@ -854,7 +860,7 @@ async def explain_result(chat_id: str, request: Request, user: User = Depends(cu
             rows = [m for m in own_chat(s, user, chat_id).messages if m.llm]
             if rows[-1].id != last_id:
                 return {"messages": []}
-        return {"messages": await run_turn(request, user, chat_id, new, fallback=fallback_explain(verdict, quality))}
+        return {"messages": await run_turn(request, user, chat_id, new, fallback=fallback_explain(verdict, stored.get("recording_quality"), stored))}
 
 
 # ---------- results
