@@ -1,5 +1,4 @@
 """CPU kernel: the second valve test (ml/docs/adult_valve.md) and the served models on the new sets.  python tools/kaggle_external.py"""
-import base64
 import io
 import json
 import runpy
@@ -14,9 +13,11 @@ with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(f, f"heartapi/{f.name}")
     for f in sorted(p for d in ("children", "adults") for p in (ROOT / "models" / d).rglob("*") if p.is_file()):
         z.write(f, f.relative_to(ROOT).as_posix())
-SERVED = base64.b64encode(buf.getvalue()).decode()
-BODY = f'''SERVED = "{SERVED}"
-zipfile.ZipFile(io.BytesIO(base64.b64decode(SERVED))).extractall(W)
+DS = ROOT / "runs/kaggle/served-dataset"            # a private dataset: a kernel's source may not be this large
+DS.mkdir(parents=True, exist_ok=True)
+(DS / "served.bin").write_bytes(buf.getvalue())       # a zip under another name, so Kaggle leaves it whole
+(DS / "dataset-metadata.json").write_text(json.dumps({"title": "tynda-served", "id": f"{V['USER']}/tynda-served", "licenses": [{"name": "other"}]}))
+BODY = f'''zipfile.ZipFile(next(pathlib.Path("/kaggle/input").rglob("served.bin"))).extractall(W)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "av", "openpyxl", "fastapi", "sqlalchemy", "python-multipart", "httpx", "anthropic"], check=True)
 import hashlib, urllib.request
 N = W / "new"; N.mkdir()
@@ -84,6 +85,6 @@ d.mkdir(parents=True, exist_ok=True)
 (d / "run.py").write_text(V["HEAD"] + BODY.replace("SERVED_CODE", SERVED_CODE), encoding="utf-8")
 (d / "kernel-metadata.json").write_text(json.dumps({
     "id": f"{V['USER']}/tynda-valve-external", "title": "tynda-valve-external", "code_file": "run.py", "language": "python", "kernel_type": "script",
-    "is_private": True, "enable_gpu": False, "enable_tpu": False, "enable_internet": True, "dataset_sources": [], "competition_sources": [],
+    "is_private": True, "enable_gpu": False, "enable_tpu": False, "enable_internet": True, "dataset_sources": [f"{V['USER']}/tynda-served"], "competition_sources": [],
     "kernel_sources": [V["FOUNDATION"], f"{V['USER']}/tynda-valve-eval"]}, indent=1))
 print(d, round((d / "run.py").stat().st_size / 1e6, 1), "MB")
