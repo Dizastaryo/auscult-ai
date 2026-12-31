@@ -48,10 +48,10 @@ class Frontend(nn.Module):
         self.register_buffer("fb", torch.tensor(mel_filters(n_mels))[None], persistent=False)
         self.n_bins = N_FFT // 2 + 1
 
-    fast = False      # inference on a server: the same spectrum through an FFT, several times faster on a CPU than the convolution
+    fast = False      # on a CPU (the server, cardio.distill_cached): the same spectrum through an FFT, several times faster than the convolution
 
     def power(self, x: torch.Tensor, win: int) -> torch.Tensor:
-        if self.fast and not self.training:
+        if self.fast:
             return self.power_fft(x, win)
         s = F.conv1d(x[:, None], getattr(self, f"basis{win}"), stride=FRAME_HOP, padding=win // 2)
         return torch.matmul(self.fb, s[:, :self.n_bins] ** 2 + s[:, self.n_bins:] ** 2)

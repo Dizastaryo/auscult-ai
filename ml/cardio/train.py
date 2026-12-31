@@ -194,7 +194,7 @@ def fit(model, ds, weights: np.ndarray, per_epoch: int, criterion, a, fold: int,
         for batch in dl:
             x, *y = (v.to(device, non_blocking=True) for v in batch)
             with torch.autocast(device.type, enabled=amp):
-                if rng.random() < 0.4:
+                if rng.random() < getattr(a, "mixup", 0.4):
                     x, perm, lam = mixup(x, rng)
                     o = outputs(model, teacher, x)
                     loss = lam * criterion(o, *y) + (1 - lam) * criterion(o, *(v[perm] for v in y))

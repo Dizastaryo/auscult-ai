@@ -457,7 +457,8 @@ def test_student_end_to_end(root, tmp_path, monkeypatch):
 
 
 def test_fft_spectrum_equals_the_convolution():
-    """The server computes the spectrograms through an FFT; the networks were trained on the convolution. They must agree."""
+    """The server and the CPU training (cardio.distill_cached) compute the spectrograms through an FFT, the GPU training through the
+    convolution. They must agree, and without the switch training uses the convolution."""
     torch.manual_seed(3)
     f = Frontend(64).eval()
     x = torch.randn(4, config.WINDOW)
@@ -467,4 +468,6 @@ def test_fft_spectrum_equals_the_convolution():
         fast = f(x)
     assert torch.allclose(slow, fast, atol=1e-4)
     f.train()
-    assert torch.equal(f(x), slow) or torch.allclose(f(x), slow, atol=0)   # training always uses the convolution
+    assert torch.allclose(f(x), slow, atol=1e-4)
+    f.fast = False
+    assert torch.equal(f(x), slow)
