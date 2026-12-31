@@ -1,8 +1,8 @@
 {
- "result_id": "a429259fa49d4b43a04172d2507cb041",
+ "result_id": "25e82abed30f434d8e4be2c94d75825e",
  "person": "Алия",
- "person_id": "3404d3d2dfda4b349c18eaf3630ad8e5",
- "created_at": "2026-12-12T18:30:54.014145+00:00",
+ "person_id": "4f46908b13a54f1dba15e1e136374c43",
+ "created_at": "2026-12-31T09:43:18.119127+00:00",
  "verdict": "signs",
  "model": "детская",
  "reliability": "normal",
@@ -37,8 +37,8 @@
   "fatigue"
  ],
  "analysis": {
-  "id": "fba6c28e461f4e2089968502bfedc21e",
-  "created_at": "2026-12-12T18:30:53.977620Z",
+  "id": "85b1998f73624c66a00ec4e2226c0fcb",
+  "created_at": "2026-12-31T09:43:18.056212Z",
   "api_version": "1.0",
   "models": {
    "children": "children/demox2",
@@ -163,7 +163,8 @@
      0.997,
      1.0,
      0.993
-    ]
+    ],
+    "clarity": null
    },
    {
     "site": "MV",
@@ -274,7 +275,8 @@
      0.994,
      0.999,
      0.998
-    ]
+    ],
+    "clarity": null
    }
   ],
   "child": {
@@ -289,7 +291,9 @@
    }
   },
   "adult": null,
-  "seconds": 0.44
+  "heard": null,
+  "recording_quality": null,
+  "seconds": 1.6
  },
  "envelopes": [
   [
@@ -1098,7 +1102,7 @@
   ]
  ],
  "audio": false,
- "chat_id": "6781e91320bb4f739c91e2f92ee4b660",
+ "chat_id": "2fb274aae1004b0fa2efe4b41e42c44a",
  "anamnesis": {
   "symptoms": [
    "fatigue"
@@ -1110,8 +1114,8 @@
  },
  "plan": {
   "person": "Алия",
-  "person_id": "3404d3d2dfda4b349c18eaf3630ad8e5",
-  "result_id": "a429259fa49d4b43a04172d2507cb041",
+  "person_id": "4f46908b13a54f1dba15e1e136374c43",
+  "result_id": "25e82abed30f434d8e4be2c94d75825e",
   "urgency": "weeks",
   "specialist": "pediatric_cardiologist",
   "tests": [
@@ -1125,6 +1129,18 @@
    }
   ],
   "summary": "Шум и быстрая утомляемость вместе стоит показать детскому кардиологу.",
+  "basis": [
+   {
+    "title": "Дефект межжелудочковой перегородки (дети)",
+    "approved": "Протокол №62 от 18.04.2019",
+    "url": "https://diseases.medelement.com/disease/дефект-межжелудочковой-перегородки-2018/16037"
+   },
+   {
+    "title": "Открытый артериальный проток (дети)",
+    "approved": "Протокол №62 от 18.04.2019",
+    "url": "https://diseases.medelement.com/disease/открытый-артериальный-проток-2018/16043"
+   }
+  ],
   "raised": {
    "urgency": false,
    "tests": [

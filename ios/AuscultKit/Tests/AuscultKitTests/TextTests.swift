@@ -104,7 +104,8 @@ final class TextTests: XCTestCase {
         let card = Texts.card(try decode(ResultDetail.self, "result_adult").card)
         XCTAssertTrue(card.kicker.hasPrefix("Взрослая модель · Айгерим, 34"))
         XCTAssertEqual(card.rows.map(\.label), ["Ритм", "Пульс", "Насосная функция", "Записи"])
-        XCTAssertTrue(card.note?.contains("после 40 лет") ?? false)
+        XCTAssertEqual(card.rows[2].value, "до 40 лет не оцениваем")          // the server does not judge it at 34, and the card says why
+        XCTAssertTrue(card.note?.contains("До 40 лет") ?? false)
     }
 
     func testSignsTitlesNeverSayDiagnosis() {

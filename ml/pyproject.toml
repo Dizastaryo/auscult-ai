@@ -8,7 +8,7 @@ dependencies = ["numpy>=1.24", "scipy>=1.10", "pandas>=2.0", "scikit-learn>=1.3"
 [project.optional-dependencies]
 export = ["onnx>=1.15", "onnxruntime>=1.17"]
 coreml = ["coremltools>=9; sys_platform != 'win32'"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "openpyxl>=3.1"]         # openpyxl: the annotation table of cardio.adult_valve.jordan
 
 [build-system]
 requires = ["setuptools>=68"]
