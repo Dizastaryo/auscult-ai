@@ -1,0 +1,49 @@
+# The study of unfamiliar stethoscopes (ml/docs/device.md) on GitHub's CPUs, one job per fold. Started on purpose only:
+# git push origin HEAD:compute/device-<anything>. The served network travels encrypted (release "compute-weights", secret MID_KEY).
+name: device
+
+on:
+  push:
+    branches: ["compute/device-**"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: { fold: [0, 1, 2, 3, 4] }
+    env:
+      DATA: ${{ github.workspace }}/data
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision && pip install -e "ml[dev]"
+      - run: cd ml && python -m pytest -q -W ignore tests/test_equalize.py
+      - name: The served network (encrypted)
+        env: { GH_TOKEN: "${{ github.token }}", MID_KEY: "${{ secrets.MID_KEY }}" }
+        run: |
+          gh release download compute-weights -p served_children.tar.enc -D /tmp
+          mkdir -p /tmp/run && openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /tmp/served_children.tar.enc -pass env:MID_KEY | tar -x -C /tmp/run
+      - name: Data and the locked test
+        run: |
+          python -m cardio.download --root "$DATA" --set children
+          python -m cardio.manifest --root "$DATA" --cache
+          python - <<'PY'
+          import hashlib, os, pandas as pd
+          m = pd.read_csv(os.environ["DATA"] + "/manifest.csv", dtype={"fold": str}, keep_default_na=False)
+          test = sorted(m[m.fold == "test"].patient.unique())
+          assert hashlib.sha1(",".join(test).encode()).hexdigest() == "8a036a61985666098835383722197af67a0461d6", "locked test changed"
+          PY
+      - run: python -m cardio.equalize study --root "$DATA" --run /tmp/run/children_student --out out --folds ${{ matrix.fold }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "device-${{ matrix.fold }}", path: out, retention-days: 30 }
