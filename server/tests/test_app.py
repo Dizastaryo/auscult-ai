@@ -22,6 +22,13 @@ SECRET = "bridge-secret"
 ADMIN = ("admin", "correct horse battery")
 
 
+def born(years: int) -> dict:
+    """Birth year and month of someone who is so many years and a half today: an age in a test must not change in January."""
+    today = date.today()
+    at = today.year * 12 + today.month - 1 - years * 12 - 6
+    return {"birth_year": at // 12, "birth_month": at % 12 + 1}
+
+
 class FakeClaude:
     """Answers from a script; every request is kept, so the tests can check what Claude would have seen."""
 
@@ -202,11 +209,11 @@ def test_family(world):
     c = world.c
     h = login(c)
     y = date.today().year
-    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}, headers=h).json()
+    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", **born(6)}, headers=h).json()
     assert alia["branch"] == "child" and alia["model"] == "детская" and alia["age"].endswith(("лет", "года", "год"))
     baby = c.post("/v1/people", json={"name": "Малыш", "relation": "child", "birth_year": y - 1}, headers=h)
     assert baby.status_code == 422 and baby.json()["error"]["code"] == "bad_birth"       # under three: the month is needed
-    me = c.post("/v1/people", json={"name": "Айгерим", "relation": "self", "birth_year": y - 34}, headers=h).json()
+    me = c.post("/v1/people", json={"name": "Айгерим", "relation": "self", **born(34)}, headers=h).json()
     assert me["branch"] == "adult" and me["reliability"] == "limited"
     other = login(c, "+77020000000")
     assert c.delete(f"/v1/people/{alia['id']}", headers=other).status_code == 404       # someone else's family is invisible
@@ -218,12 +225,11 @@ def test_family(world):
 def test_chat_check_and_result(world):
     c, claude = world.c, world.claude
     h = login(c)
-    y = date.today().year
     chat = c.post("/v1/chats", headers=h).json()
     assert chat["messages"][0]["kind"] == "text" and "ИИ-помощник" in chat["messages"][0]["text"]
 
     claude.script = [call("list_people", {}),
-                     call("save_person", {"person_id": None, "name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}),
+                     call("save_person", {"person_id": None, "name": "Алия", "relation": "child", **born(6)}),
                      call("show_choices", {"options": ["Быстро устаёт", "Синеют губы", "Ничего из этого"], "multiple": True},
                           say="Алии 6 лет, поэтому послушает детская модель. Замечали ли вы что-то из этого?"),
                      text("")]
@@ -457,7 +463,7 @@ def test_verdict_first_then_the_explanation(world):
     c, claude = world.c, world.claude
     h = login(c)
     chat = c.post("/v1/chats", headers=h).json()
-    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": date.today().year - 6, "birth_month": 3},
+    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", **born(6)},
                     headers=h).json()
     claude.script = [text("Прикрепите записи.")]
     c.post(f"/v1/chats/{chat['id']}/check", json={"person_id": person["id"], "symptoms": []}, headers=h)
@@ -497,9 +503,8 @@ def test_files_straight_into_the_chat(world):
     c, claude = world.c, world.claude
     h = login(c)
     chat = c.post("/v1/chats", headers=h).json()
-    y = date.today().year
-    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}, headers=h).json()
-    c.post("/v1/people", json={"name": "Диас", "relation": "self", "birth_year": y - 22}, headers=h)
+    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", **born(6)}, headers=h).json()
+    c.post("/v1/people", json={"name": "Диас", "relation": "self", **born(22)}, headers=h)
     files = [("files", ("alia_AV.wav", wav(heart(seed=1)), "audio/wav")), ("files", ("AUD-0001.wav", wav(heart(seed=2)), "audio/wav")),
              ("files", ("notes.txt", b"not audio", "text/plain")),
              ("files", ("voice.wav", wav(sounds_that_are_not_a_heart()["voice"], sr=8000), "audio/wav"))]
@@ -535,7 +540,7 @@ def test_files_of_someone_new(world):
     c, claude = world.c, world.claude
     h = login(c)
     chat = c.post("/v1/chats", headers=h).json()
-    c.post("/v1/people", json={"name": "Диас", "relation": "self", "birth_year": date.today().year - 22}, headers=h)
+    c.post("/v1/people", json={"name": "Диас", "relation": "self", **born(22)}, headers=h)
     r = c.post(f"/v1/chats/{chat['id']}/files", files=[("files", ("a.wav", wav(heart(seed=6)), "audio/wav"))], headers=h).json()
     fid = r["messages"][0]["data"]["files"][0]["file_id"]
     claude.script = [text("Как зовут и какого года рождения?")]
@@ -576,8 +581,7 @@ def test_fixed_questions_and_the_language_of_the_app_question(world):
     person writes in, not the interface."""
     c, claude = world.c, world.claude
     h = {**login(c), "Accept-Language": "kk"}
-    y = date.today().year
-    dias = c.post("/v1/people", json={"name": "Диас", "relation": "self", "birth_year": y - 22}, headers=h).json()
+    dias = c.post("/v1/people", json={"name": "Диас", "relation": "self", **born(22)}, headers=h).json()
     chat = c.post("/v1/chats", headers=h).json()
     claude.script = [call("ask", {"topic": "complaints", "person_id": dias["id"], "language": "kk"})]
     r = c.post(f"/v1/chats/{chat['id']}/messages", json={"text": "Сәлем, жүрегімді тексергім келеді"}, headers=h).json()["messages"]
@@ -646,7 +650,7 @@ def test_complaints_belong_to_the_person(world):
     h = login(c)
     y = date.today().year
     chat = c.post("/v1/chats", headers=h).json()
-    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}, headers=h).json()
+    alia = c.post("/v1/people", json={"name": "Алия", "relation": "child", **born(6)}, headers=h).json()
     mama = c.post("/v1/people", json={"name": "Мама", "relation": "other", "birth_year": y - 61}, headers=h).json()
     claude.script = [call("report_symptoms", {"symptoms": ["fatigue"], "risk_factors": ["prematurity"], "summary": "Устаёт.",
                                               "person_id": alia["id"]}), text("Понятно.")]
@@ -669,7 +673,7 @@ def test_kazakh_interface(world):
     h = {**login(c), "Accept-Language": "kk"}
     chat = c.post("/v1/chats", headers=h).json()
     assert chat["messages"][0]["text"].startswith("Сәлеметсіз бе! Мен Tyńda")
-    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": date.today().year - 6, "birth_month": 3}, headers=h).json()
+    person = c.post("/v1/people", json={"name": "Алия", "relation": "child", **born(6)}, headers=h).json()
     assert person["age"] == "6 жас" and person["model"] == "балалар"
     assert c.get("/v1/chats/nope", headers=h).json()["error"]["message"] == "Мұндай чат жоқ."
     claude.script = [text("Кімді тексереміз?")]

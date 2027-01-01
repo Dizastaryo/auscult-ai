@@ -180,7 +180,19 @@ export interface ResultRow {
   used: number
 }
 
+/** One heartbeat as the model heard it: the median of a recording's beats, from the first tone to the next first tone. */
+export interface HeartCycle {
+  curve: number[]
+  murmur: number[]
+  s1_end: number
+  s2_start: number
+  s2_end: number
+  cycle_ms: number
+  beats: number
+}
+
 export interface Recording {
+  cycle?: HeartCycle | null
   site: string | null
   duration_s: number
   sample_rate: number

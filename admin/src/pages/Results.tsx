@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useApi, type Page, type ResultCard, type ResultRow, type Verdict } from '../api'
 import { BRANCH, QUALITY, RHYTHM, SITE, SYMPTOM, VERDICT, VERDICTS, ZONE, when } from '../format'
-import { Envelope } from '../parts/charts'
+import { Envelope, Heartbeat } from '../parts/charts'
 import { Card, Empty, ErrorLine, Icon, Pager, VerdictTag } from '../parts/ui'
 
 export default function Results() {
@@ -109,10 +109,11 @@ function ResultPanel({ id, onClose }: { id: string; onClose: () => void }) {
                   <span className={`q ${rec.quality.includes('ok') ? 'good' : rec.used ? 'warn' : 'bad'}`}>{rec.quality.map((q) => QUALITY[q] ?? q).join(', ')}</span>
                 </div>
                 {r.envelopes[i] && <Envelope values={r.envelopes[i]} attention={(rec as { attention?: number[] }).attention} />}
+                {rec.cycle && <Heartbeat beat={rec.cycle} murmur={(a.child?.murmur_probability ?? 0) >= 0.5} />}
               </li>
             ))}
           </ul>
-          {a.branch === 'child' && <p className="muted small">Подсветка: где детская модель слушала внимательнее всего.</p>}
+          {a.branch === 'child' && <p className="muted small">Подсветка: где детская модель слушала внимательнее всего. Оранжевым в ударе отмечен шум, если модель его слышит.</p>}
           <div className="kv models">
             {Object.entries(a.models).map(([k, v]) => <span key={k} className="mono small">{k}: {v}</span>)}
           </div>

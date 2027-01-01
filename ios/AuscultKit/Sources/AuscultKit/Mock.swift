@@ -16,12 +16,11 @@ public actor MockServer: Transport {
 
     public init(seeded: Bool = true, now: Date = Date()) {
         self.now = now
-        let year = Calendar.russian.component(.year, from: now)
         user = User(id: "u1", phone: "+77011232145", name: "Айгерим", isDemo: false, keepAudio: false, createdAt: now)
         people = [
-            Self.person("p-self", "Айгерим", "self", year - 34, 5, now: now),
-            Self.person("p-alia", "Алия", "child", year - 6, 3, now: now),
-            Self.person("p-mama", "Мама", "other", year - 61, 8, now: now),
+            Self.person("p-self", "Айгерим", "self", age: 34, now: now),
+            Self.person("p-alia", "Алия", "child", age: 6, now: now),
+            Self.person("p-mama", "Мама", "other", age: 61, now: now),
         ]
         unseeded = seeded                       // filled on the first request: an actor's init cannot call its methods
     }
@@ -264,6 +263,13 @@ public actor MockServer: Transport {
         ChatSummary(id: c.id, title: c.title, person: c.person, verdict: c.verdict, pending: c.pending, createdAt: c.createdAt, updatedAt: c.updatedAt)
     }
 
+    /// Someone who is so many years and a half today: the family must not grow younger every January.
+    static func person(_ id: String, _ name: String, _ relation: String, age: Int, now: Date) -> Person {
+        let cal = Calendar.russian
+        let born = cal.component(.year, from: now) * 12 + cal.component(.month, from: now) - 1 - age * 12 - 6
+        return person(id, name, relation, born / 12, born % 12 + 1, now: now)
+    }
+
     static func person(_ id: String, _ name: String, _ relation: String, _ year: Int, _ month: Int?, now: Date) -> Person {
         let cal = Calendar.russian
         let months = (cal.component(.year, from: now) - year) * 12 + cal.component(.month, from: now) - (month ?? 7)
@@ -284,11 +290,24 @@ public actor MockServer: Transport {
         }
     }
 
+    static func heartCycle(murmur: Bool, child: Bool) -> HeartCycle {
+        var curve: [Double] = [], heard: [Double] = []
+        for i in 0..<120 {
+            let t = Double(i) / 119
+            let first = 0.95 * exp(-pow((t - 0.1) / 0.06, 2)), second = 0.8 * exp(-pow((t - 0.57) / 0.05, 2))
+            let between = murmur && t > 0.2 && t < 0.48
+            curve.append([0.1, first, second, between ? 0.6 : 0].max()!)
+            heard.append(between ? 0.95 : 0.03)
+        }
+        return HeartCycle(curve: curve, murmur: child ? heard : [], s1End: 0.2, s2Start: 0.48, s2End: 0.68, cycleMs: 560, beats: 41)
+    }
+
     static func result(id: String, person: Person, sites: [Site], signs: Bool, at: Date, chatId: String?) -> ResultDetail {
         let child = person.branch == .child
         let recs = sites.enumerated().map { i, s in
             Analysis.Recording(site: s, durationS: [22, 18, 25, 20][i % 4], sampleRate: 4000, quality: ["ok"], used: true,
-                               attention: (0..<100).map { j in signs && j % 15 > 2 && j % 15 < 10 ? 0.8 : 0.1 })
+                               attention: (0..<100).map { j in signs && j % 15 > 2 && j % 15 < 10 ? 0.8 : 0.1 },
+                               cycle: heartCycle(murmur: signs, child: child))
         }
         let years = Double(person.ageMonths) / 12
         let analysis = Analysis(

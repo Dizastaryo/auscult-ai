@@ -108,6 +108,30 @@ final class TextTests: XCTestCase {
         XCTAssertTrue(card.note?.contains("До 40 лет") ?? false)
     }
 
+    func testTheHeartbeatPictureNeverArguesWithTheVerdict() {
+        let now = Date(), alia = MockServer.person("p", "Алия", "child", age: 6, now: now)
+        let person = MockServer.result(id: "r", person: alia, sites: [.AV], signs: true, at: now, chatId: nil).analysis
+        let murmur = MockServer.heartCycle(murmur: true, child: true), quiet = MockServer.heartCycle(murmur: false, child: true)
+        XCTAssertEqual(person.shownCycle, murmur)
+        XCTAssertEqual(murmur.runs.map { $0.part }, [.tone, .murmur, .tone, .quiet])
+        XCTAssertEqual(quiet.runs.map { $0.part }, [.tone, .quiet, .tone, .quiet])
+        XCTAssertEqual(murmur.runs.first?.from, 0)
+        XCTAssertEqual(murmur.runs.last?.to, 119)                                 // nothing of the beat is left out
+        XCTAssertTrue(zip(murmur.runs, murmur.runs.dropFirst()).allSatisfy { $0.to == $1.from })
+        XCTAssertEqual(murmur.part(5), .tone)                                     // inside the first tone, whatever the murmur curve says
+        XCTAssertEqual(murmur.part(40), .murmur)
+        XCTAssertTrue(murmur.hasMurmur && !quiet.hasMurmur)
+        XCTAssertTrue(Texts.heartbeat(murmur, person).contains("слышит шум"))
+        XCTAssertFalse(Texts.heartbeat(quiet, person).contains("тихо"))           // signs: the picture does not reassure
+        var clean = person
+        clean.child?.verdict = "no_signs"
+        clean.child?.murmurProbability = 0.05
+        XCTAssertTrue(Texts.heartbeat(quiet, clean).contains("тихо"))
+        clean.child?.verdict = "unclear"
+        XCTAssertFalse(Texts.heartbeat(quiet, clean).contains("тихо"))
+        XCTAssertEqual(Texts.heartbeatFacts(quiet), "Усреднено ударов: 41. Длительность одного: 0,56 с")
+    }
+
     func testSignsTitlesNeverSayDiagnosis() {
         for v in Verdict.allCases {
             let c = ResultCard(resultId: "r", person: "Алия", personId: nil, createdAt: Date(), verdict: v, model: "детская", reliability: "normal",

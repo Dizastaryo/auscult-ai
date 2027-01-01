@@ -25,7 +25,7 @@
      }
     ]
    },
-   "created_at": "2026-12-31T09:43:18.144982+00:00"
+   "created_at": "2027-01-01T14:39:26.505850+00:00"
   },
   {
    "id": 9,
@@ -33,10 +33,10 @@
    "kind": "analysis",
    "text": null,
    "data": {
-    "result_id": "25e82abed30f434d8e4be2c94d75825e",
+    "result_id": "8daaf8b47dd747c4bf52a6acceea66f7",
     "person": "Алия",
-    "person_id": "4f46908b13a54f1dba15e1e136374c43",
-    "created_at": "2026-12-31T09:43:18.119127+00:00",
+    "person_id": "b88b133427224af799f53fcb9bfe2493",
+    "created_at": "2027-01-01T14:39:26.481254+00:00",
     "verdict": "signs",
     "model": "детская",
     "reliability": "normal",
@@ -57,21 +57,24 @@
       ]
      }
     ],
+    "recording_quality": "good",
+    "noisy_points": [],
     "child": {
      "verdict": "signs",
      "murmur_heard": false,
      "resembles": "ASD",
+     "pulse_bpm": 72,
      "score": 0.519,
      "threshold": 0.45,
      "defect_probability": 0.343
     },
     "branch": "child",
-    "age_years": 6.8,
+    "age_years": 6.5,
     "symptoms": [
      "fatigue"
     ]
    },
-   "created_at": "2026-12-31T09:43:18.147008+00:00"
+   "created_at": "2027-01-01T14:39:26.507874+00:00"
   },
   {
    "id": 10,
@@ -79,7 +82,7 @@
    "kind": "text",
    "text": "Модель услышала шум, который стоит показать детскому кардиологу.",
    "data": null,
-   "created_at": "2026-12-31T09:43:18.192239+00:00"
+   "created_at": "2027-01-01T14:39:26.573135+00:00"
   },
   {
    "id": 11,
@@ -88,8 +91,8 @@
    "text": null,
    "data": {
     "person": "Алия",
-    "person_id": "4f46908b13a54f1dba15e1e136374c43",
-    "result_id": "25e82abed30f434d8e4be2c94d75825e",
+    "person_id": "b88b133427224af799f53fcb9bfe2493",
+    "result_id": "8daaf8b47dd747c4bf52a6acceea66f7",
     "urgency": "weeks",
     "specialist": "pediatric_cardiologist",
     "tests": [
@@ -116,7 +119,7 @@
      }
     ]
    },
-   "created_at": "2026-12-31T09:43:18.192239+00:00"
+   "created_at": "2027-01-01T14:39:26.573135+00:00"
   }
  ]
 }

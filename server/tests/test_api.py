@@ -116,6 +116,25 @@ def test_child_analysis(client):
         assert len(rec["attention"]) == BINS and max(rec["attention"]) == 1.0
 
 
+def test_the_average_heartbeat_belongs_to_its_recording(client, monkeypatch):
+    """The picture of one beat goes to the recording it was made from, not into the person's summary; a noisy recording has none."""
+    beat = {"curve": [0.5] * 120, "murmur": [0.1] * 120, "s1_end": 0.2, "s2_start": 0.5, "s2_end": 0.7, "cycle_ms": 560, "beats": 30}
+
+    class Heard:
+        name, metrics = "auscultation", {}
+
+        def __call__(self, usable, child):
+            assert list(usable) == ["r0", "r1"] and child
+            return {"beats": 34, "pulse_bpm": 107.0, "rr_cv": 0.04, "murmur_loud_probability": None, "clarity": {"r0": 0.2, "r1": 0.9},
+                    "cycles": {"r0": None, "r1": beat}, "recording_quality": "good"}
+
+    monkeypatch.setattr(client.app.state.engine, "auscultation", Heard())
+    r = post(client, 60, wav(heart()), wav(heart(seed=1)), sites="PV,MV")
+    assert r.status_code == 200, r.text
+    a = r.json()
+    assert [x["cycle"] for x in a["recordings"]] == [None, beat] and a["heard"]["beats"] == 34 and "cycles" not in a["heard"]
+
+
 def test_adult_regular_rhythm_and_pulse(client):
     r = post(client, 55 * 12, *[wav(heart(bpm=72, seed=s)) for s in range(4)], sites="AV,PV,TV,MV")
     a = r.json()

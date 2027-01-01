@@ -60,6 +60,17 @@ class Zone(str, Enum):
     not_available = "not_available"
 
 
+class HeartCycle(BaseModel):
+    """One heartbeat as the segmentation heard it: the median of the recording's beats, on an even time axis from S1 to the next S1."""
+    curve: list[float] = Field(description="loudness 0..1, 120 points")
+    murmur: list[float] = Field(default_factory=list, description="0..1, how likely a murmur sounds there; empty for adults")
+    s1_end: float
+    s2_start: float
+    s2_end: float
+    cycle_ms: int
+    beats: int
+
+
 class Recording(BaseModel):
     site: Site | None
     duration_s: float
@@ -69,6 +80,7 @@ class Recording(BaseModel):
     attention: list[float] = Field(default_factory=list, description="0..1 over the recording, 100 bins: where the network listened")
     clarity: float | None = Field(default=None, description="how alike its beats are, -1..1 (cardio.quality); below 0.55 the recording "
                                                             "is poor: noise, rubbing, movement")
+    cycle: HeartCycle | None = Field(default=None, description="the average heartbeat; None for a noisy recording or under five beats")
 
 
 class Defect(BaseModel):

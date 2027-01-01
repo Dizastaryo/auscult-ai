@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Day, Verdict } from '../api'
+import type { Day, HeartCycle, Verdict } from '../api'
 import { VERDICT, VERDICTS, day as dayLabel, num } from '../format'
 
 // Stacked columns: checks per day by verdict. Verdict colours are reserved status colours; "urgent" is also hatched, because
@@ -148,5 +148,37 @@ export function Envelope({ values, attention }: { values: number[]; attention?: 
       ))}
       <path d={path} className="wave" />
     </svg>
+  )
+}
+
+// One heartbeat of a recording, as in the app (ios/App/Design/Drawings.swift): the tones dark, the quiet parts pale, a murmur in the
+// colour of "signs", and only when the verdict hears one.
+export function Heartbeat({ beat, murmur }: { beat: HeartCycle; murmur: boolean }) {
+  const n = beat.curve.length, W = 360, Hh = 72
+  const kind = (i: number) => {
+    const t = (i + 0.5) / (n - 1)
+    if (t < beat.s1_end || (t > beat.s2_start && t < beat.s2_end)) return 'tone'
+    return murmur && ((beat.murmur[i] ?? 0) + (beat.murmur[i + 1] ?? 0)) / 2 > 0.5 ? 'murmur' : 'quiet'
+  }
+  const runs: { from: number; to: number; kind: string }[] = []
+  for (let i = 0; i < n - 1; i++) {
+    const k = kind(i), last = runs[runs.length - 1]
+    if (last?.kind === k) last.to = i + 1
+    else runs.push({ from: i, to: i + 1, kind: k })
+  }
+  const x = (i: number) => (i / (n - 1)) * W, y = (i: number) => Hh * (1 - Math.max(beat.curve[i], 0.02))
+  const shape = (r: { from: number; to: number }) =>
+    `M${x(r.from)},${Hh}` + beat.curve.slice(r.from, r.to + 1).map((_, j) => `L${x(r.from + j)},${y(r.from + j)}`).join('') + `L${x(r.to)},${Hh}Z`
+  return (
+    <figure className="beat">
+      <svg viewBox={`0 0 ${W} ${Hh}`} preserveAspectRatio="none" aria-hidden="true">
+        {runs.map((r) => <path key={r.from} d={shape(r)} className={r.kind} />)}
+      </svg>
+      <div className="beat-tones" aria-hidden="true">
+        <span style={{ left: `${beat.s1_end * 50}%` }}>I тон</span>
+        <span style={{ left: `${(beat.s2_start + beat.s2_end) * 50}%` }}>II тон</span>
+      </div>
+      <figcaption>Один удар: среднее по {beat.beats}, длится {(beat.cycle_ms / 1000).toFixed(2).replace('.', ',')} с</figcaption>
+    </figure>
   )
 }

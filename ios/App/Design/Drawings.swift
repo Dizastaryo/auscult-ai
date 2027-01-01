@@ -85,6 +85,46 @@ struct Waveform: View {
     }
 }
 
+/// One heartbeat: the two tones dark, the quiet parts pale, a murmur in the colour of "signs".
+struct HeartbeatPicture: View {
+    let cycle: HeartCycle
+    let murmur: Bool                     // the verdict hears a murmur: only then is it coloured
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Canvas { ctx, size in
+                let n = cycle.curve.count
+                guard n > 1 else { return }
+                let x = { (i: Int) in size.width * CGFloat(i) / CGFloat(n - 1) }
+                let y = { (i: Int) in size.height * (1 - CGFloat(max(cycle.curve[i], 0.02))) }
+                for run in cycle.runs {                    // one shape for each stretch: pale colours would show seams between small pieces
+                    var p = Path()
+                    p.move(to: CGPoint(x: x(run.from), y: size.height))
+                    for i in run.from...run.to { p.addLine(to: CGPoint(x: x(i), y: y(i))) }
+                    p.addLine(to: CGPoint(x: x(run.to), y: size.height))
+                    ctx.fill(p, with: .color(color(run.part)))
+                }
+            }
+            .frame(height: 112)
+            GeometryReader { g in
+                Text(L("I тон")).position(x: g.size.width * cycle.s1End / 2, y: 8)
+                Text(L("II тон")).position(x: g.size.width * (cycle.s2Start + cycle.s2End) / 2, y: 8)
+                Text(L("пауза")).foregroundStyle(Palette.ink3).position(x: g.size.width * (cycle.s2End + 1) / 2, y: 8)
+            }
+            .font(Typo.sans(12, .medium)).foregroundStyle(Palette.ink).frame(height: 16)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func color(_ part: HeartCycle.Part) -> Color {
+        switch part {
+        case .tone: return Palette.ink2
+        case .murmur: return murmur ? Palette.signs : Palette.ink4
+        case .quiet: return Palette.ink4
+        }
+    }
+}
+
 /// The scale under a child's verdict: green part up to the threshold, orange after it, the mark where the score sits.
 struct VerdictScale: View {
     let score: Double

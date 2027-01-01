@@ -84,6 +84,36 @@ def average_beat(spec: np.ndarray, states: np.ndarray, murmur: np.ndarray | None
     return avg, (np.median(np.stack(mprof), axis=0) if mprof else None), len(aligned)
 
 
+CYCLE_POINTS = 120
+CYCLE_RANGE_DB = 30.0
+MIN_CYCLE_BEATS = 5
+
+
+def heart_cycle(x: np.ndarray, states: np.ndarray, murmur: np.ndarray | None = None) -> dict | None:
+    """One heartbeat as the segmentation heard it, for the screen: the median of all whole beats on an even time axis from S1 to the next
+    S1. curve: loudness in the heart's band (25-400 Hz), 1 at the loudest, 0 at 30 dB below; murmur: how likely a murmur sounds there;
+    s1_end, s2_start, s2_end: where the tones lie, as shares of the cycle. None with fewer than five whole beats."""
+    spec = spectrogram(x)
+    n = min(spec.shape[1], len(states))
+    spec, states, murmur = spec[:, :n], states[:n], None if murmur is None else murmur[:n]
+    avg, profile, beats = average_beat(spec, states, murmur)
+    if beats < MIN_CYCLE_BEATS:
+        return None
+    length = {s: float(np.median([len(i) for k, i in sg.runs(states) if k == s])) for s in BINS}      # frames each state lasts
+    edges = np.cumsum([0.0, *(length[s] for s in (sg.S1, sg.SYS, sg.S2, sg.DIA))])
+    bins = np.concatenate([np.linspace(edges[k], edges[k + 1], b, endpoint=False) + length[s] / b / 2
+                           for k, (s, b) in enumerate(BINS.items())])                                # the time of every phase bin
+    at = np.linspace(0, edges[-1], CYCLE_POINTS)
+    hz = mel_centres()
+    loud = 10 * np.log10((10 ** avg[(hz >= 25) & (hz <= 400)]).sum(axis=0) + 1e-12)
+    loud = np.interp(at, bins, loud)
+    curve = np.clip(1 + (loud - loud.max()) / CYCLE_RANGE_DB, 0, 1)
+    return {"curve": [round(float(v), 3) for v in curve],
+            "murmur": [] if profile is None else [round(float(v), 3) for v in np.interp(at, bins, profile)],
+            "s1_end": round(float(edges[1] / edges[-1]), 3), "s2_start": round(float(edges[2] / edges[-1]), 3),
+            "s2_end": round(float(edges[3] / edges[-1]), 3), "cycle_ms": round(float(edges[-1]) * 1000 / sg.FPS), "beats": beats}
+
+
 @dataclass
 class Description:
     """The measured murmur of one recording."""

@@ -142,10 +142,12 @@ class Analyzer:
                     heard = await asyncio.to_thread(e.auscultation, usable, branch == Branch.child)
         finally:
             self.waiting -= 1
+        cycles = (heard or {}).pop("cycles", None) or {}        # they belong to the recordings
 
         recordings = [Recording(site=sites[i] if sites else None, duration_s=round(d.duration, 1), sample_rate=d.rate,
                                 quality=d.quality, used=d.usable, attention=attention.get(f"r{i}", []),
-                                clarity=((heard or {}).get("clarity") or {}).get(f"r{i}")) for i, d in enumerate(decoded)]
+                                clarity=((heard or {}).get("clarity") or {}).get(f"r{i}"), cycle=cycles.get(f"r{i}"))
+                      for i, d in enumerate(decoded)]
         urgent = [s for s in symptoms if s in URGENT]
         answer = Analysis(id=uuid.uuid4().hex, created_at=datetime.now(timezone.utc), models=e.versions(), branch=branch,
                           age_years=round(age_months / 12, 1), reliability=reliability, urgent=bool(urgent), urgent_reasons=urgent, symptoms=symptoms,

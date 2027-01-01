@@ -86,7 +86,7 @@ class Auscultation:
     def __call__(self, signals: dict[str, np.ndarray], child: bool) -> dict:
         """signals: conditioned 2 kHz recordings of one person -> pulse, regularity, beats and (children) the murmur's loudness."""
         from . import quality as qa
-        infos, vectors, clarity = [], [], {}
+        infos, vectors, clarity, cycles = [], [], {}, {}
         for key, x in signals.items():
             if isinstance(self.seg, SegNetEnsemble):
                 post, murmur = self.seg(x)
@@ -96,6 +96,8 @@ class Auscultation:
             infos.append(sg.summary(states))
             c = qa.measure(x, post, states)["consistency"] if isinstance(self.seg, SegNetEnsemble) else float("nan")
             clarity[key] = round(float(c), 3) if np.isfinite(c) else None
+            # the picture of one beat, only where the beats are alike enough to trust it; the murmur's part learnt from children
+            cycles[key] = mm.heart_cycle(x, states, murmur if child else None) if qa.judge(clarity[key]) == "good" else None
             d = mm.describe_recording(x, states, murmur)
             vectors.append(d.vector() if d is not None else None)
         whole = [i for i in infos if i.get("bpm")]
@@ -105,6 +107,7 @@ class Auscultation:
                "murmur_loud_probability": None,
                # how alike the beats are (cardio.quality): a recording below quality.POOR_BELOW is poor; the person's by the median
                "clarity": clarity,
+               "cycles": cycles,
                "recording_quality": qa.judge(float(np.median([v if v is not None else -1.0 for v in clarity.values()])))
                if clarity and isinstance(self.seg, SegNetEnsemble) else None}
         v = fuse(vectors) if child else None

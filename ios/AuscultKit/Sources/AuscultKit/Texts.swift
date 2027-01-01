@@ -234,6 +234,19 @@ public enum Texts {
         return Card(tone: tone(c.verdict), kicker: L("Взрослая модель · {0}", who), title: title, rows: rows, scale: nil, threshold: nil, note: note)
     }
 
+    /// Under the picture of one heartbeat. "Quiet" is said only when the verdict says so too: the picture never argues with the verdict.
+    public static func heartbeat(_ c: HeartCycle, _ a: Analysis) -> String {
+        if let ch = a.child {
+            if ch.murmurProbability >= 0.5 && c.hasMurmur { return L("Так его услышала модель. Цветом отмечено, где она слышит шум.") }
+            if ch.verdict == "no_signs" && !c.hasMurmur { return L("Так его услышала модель. Между тонами тихо: шума она не слышит.") }
+        }
+        return L("Так его услышала модель. Тоны – это звук закрытия клапанов, после них сердце отдыхает.")
+    }
+
+    public static func heartbeatFacts(_ c: HeartCycle) -> String {
+        L("Усреднено ударов: {0}. Длительность одного: {1} с", c.beats, String(format: "%.2f", Double(c.cycleMs) / 1000).replacingOccurrences(of: ".", with: ","))
+    }
+
     public static var provenance: String { L("Вердикт выдала обученная модель по звуку. ИИ-помощник только объясняет его. Это не диагноз.") }
 
     public static func urgentText(_ reasons: [String]) -> String {

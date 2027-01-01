@@ -1,9 +1,9 @@
 [
  {
-  "result_id": "36420ac03e1a4ce0893810325d75658d",
+  "result_id": "624479eddf0b42b68e57f3573c80915a",
   "person": "Айгерим",
-  "person_id": "8452cf80bece4366b56bd5202cb2a377",
-  "created_at": "2026-12-31T09:43:24.085342+00:00",
+  "person_id": "b0b7e3666d444bca83f43a88eede2749",
+  "created_at": "2027-01-01T14:40:03.209798+00:00",
   "verdict": "urgent",
   "model": "взрослая",
   "reliability": "limited",
@@ -40,6 +40,8 @@
     ]
    }
   ],
+  "recording_quality": "good",
+  "noisy_points": [],
   "adult": {
    "pumping_function": "not_available",
    "rhythm": "regular",
@@ -48,16 +50,16 @@
    "pumping_function_not_judged_because": "under_40"
   },
   "branch": "adult",
-  "age_years": 34.4,
+  "age_years": 34.5,
   "symptoms": [
    "chest_pain"
   ]
  },
  {
-  "result_id": "0e93a9ce46964fbf9a3434abf56069b4",
+  "result_id": "a74d8b0c4cb34415a49f61b22a2c6321",
   "person": "Айгерим",
-  "person_id": "8452cf80bece4366b56bd5202cb2a377",
-  "created_at": "2026-12-31T09:43:21.166535+00:00",
+  "person_id": "b0b7e3666d444bca83f43a88eede2749",
+  "created_at": "2027-01-01T14:39:41.880057+00:00",
   "verdict": "no_signs",
   "model": "взрослая",
   "reliability": "limited",
@@ -78,6 +80,8 @@
     ]
    }
   ],
+  "recording_quality": "good",
+  "noisy_points": [],
   "adult": {
    "pumping_function": "not_available",
    "rhythm": "regular",
@@ -86,14 +90,14 @@
    "pumping_function_not_judged_because": "under_40"
   },
   "branch": "adult",
-  "age_years": 34.4,
+  "age_years": 34.5,
   "symptoms": []
  },
  {
-  "result_id": "25e82abed30f434d8e4be2c94d75825e",
+  "result_id": "8daaf8b47dd747c4bf52a6acceea66f7",
   "person": "Алия",
-  "person_id": "4f46908b13a54f1dba15e1e136374c43",
-  "created_at": "2026-12-31T09:43:18.119127+00:00",
+  "person_id": "b88b133427224af799f53fcb9bfe2493",
+  "created_at": "2027-01-01T14:39:26.481254+00:00",
   "verdict": "signs",
   "model": "детская",
   "reliability": "normal",
@@ -114,16 +118,19 @@
     ]
    }
   ],
+  "recording_quality": "good",
+  "noisy_points": [],
   "child": {
    "verdict": "signs",
    "murmur_heard": false,
    "resembles": "ASD",
+   "pulse_bpm": 72,
    "score": 0.519,
    "threshold": 0.45,
    "defect_probability": 0.343
   },
   "branch": "child",
-  "age_years": 6.8,
+  "age_years": 6.5,
   "symptoms": [
    "fatigue"
   ]

@@ -2,9 +2,9 @@
 The Swift tests decode them, so a change of the contract on either side fails a test.  Run: python server/tools/contract_fixtures.py"""
 import json
 import os
+import shutil
 import sys
 import tempfile
-from datetime import date
 from pathlib import Path
 
 os.environ["AUSCULT_NO_ENV_FILE"] = "1"
@@ -20,7 +20,7 @@ from cardio.model import AdultNet, HeartNet  # noqa: E402
 from heartapi.app import create_app  # noqa: E402
 from heartapi.settings import Settings  # noqa: E402
 from test_api import heart, save_folds, wav  # noqa: E402
-from test_app import SECRET, FakeBridge, FakeClaude, call, text  # noqa: E402
+from test_app import SECRET, FakeBridge, FakeClaude, born, call, text  # noqa: E402
 
 OUT = HERE.parent / "ios" / "AuscultKit" / "Tests" / "AuscultKitTests" / "Fixtures"
 
@@ -38,6 +38,9 @@ def models(root: Path) -> Path:
     (pump / "metrics.json").write_text(json.dumps({"head": {"mean": [0, 0], "scale": [1, 1], "coef": [1.0, -1.0], "intercept": 0.0, "main": 0.5,
                                                             "low": 0.3, "high": 0.7},
                                                    "scales": {k: {"logit_40": [0, 1], "ef_pred": [0.58, 0.1]} for k in ("0", "1")}, "oof": {"auroc": {"value": 0.9}}}))
+    heard = root / "auscultation" / "segnet" / "fold0"          # the real segmentation network: the beat's picture in the fixtures is a real one
+    heard.mkdir(parents=True)
+    shutil.copy(HERE.parent / "models" / "auscultation" / "segnet" / "fold0" / "model.pt", heard / "model.pt")
     return root
 
 
@@ -60,10 +63,9 @@ def main() -> None:
         c.post("/internal/whatsapp/incoming", json={"phone": "+77011232145", "code": s["code"]}, headers={"x-bridge-secret": SECRET})
         polled = keep("login_verified", c.get(f"/v1/auth/whatsapp/{s['id']}", headers={"x-login-secret": s["secret"]}))
         h = {"Authorization": f"Bearer {polled['token']}"}
-        y = date.today().year
         c.patch("/v1/me", json={"name": "Айгерим"}, headers=h)
-        me = c.post("/v1/people", json={"name": "Айгерим", "relation": "self", "birth_year": y - 34}, headers=h).json()
-        alia = keep("person", c.post("/v1/people", json={"name": "Алия", "relation": "child", "birth_year": y - 6, "birth_month": 3}, headers=h))
+        me = c.post("/v1/people", json={"name": "Айгерим", "relation": "self", **born(34)}, headers=h).json()
+        alia = keep("person", c.post("/v1/people", json={"name": "Алия", "relation": "child", **born(6)}, headers=h))
         keep("me", c.get("/v1/me", headers=h))
         chat = keep("chat_new", c.post("/v1/chats", headers=h))
         claude.script = [call("list_people", {}), call("show_choices", {"options": ["Быстро устаёт", "Ничего из этого"], "multiple": True},

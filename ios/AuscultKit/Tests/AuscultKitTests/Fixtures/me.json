@@ -1,33 +1,33 @@
 {
  "user": {
-  "id": "b5fc81007bb04040985c43794e4c0898",
+  "id": "2488d4423e6e4a168d35d5705a468f30",
   "phone": "+77011232145",
   "name": "Айгерим",
   "is_demo": false,
   "keep_audio": false,
-  "created_at": "2026-12-31T09:43:15.457757+00:00",
+  "created_at": "2027-01-01T14:39:11.356223+00:00",
   "consent": null
  },
  "people": [
   {
-   "id": "8452cf80bece4366b56bd5202cb2a377",
+   "id": "b0b7e3666d444bca83f43a88eede2749",
    "name": "Айгерим",
    "relation": "self",
    "birth_year": 1992,
-   "birth_month": null,
-   "age_months": 413,
+   "birth_month": 7,
+   "age_months": 414,
    "age": "34 года",
    "branch": "adult",
    "model": "взрослая",
    "reliability": "limited"
   },
   {
-   "id": "4f46908b13a54f1dba15e1e136374c43",
+   "id": "b88b133427224af799f53fcb9bfe2493",
    "name": "Алия",
    "relation": "child",
    "birth_year": 2020,
-   "birth_month": 3,
-   "age_months": 81,
+   "birth_month": 7,
+   "age_months": 78,
    "age": "6 лет",
    "branch": "child",
    "model": "детская",

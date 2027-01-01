@@ -56,3 +56,20 @@ def test_the_childrens_split_is_frozen():
     assert set(s.fold) == {"0", "1", "2", "3", "4", "test"} and s.group.is_unique
     test = sorted(s.group[s.fold == "test"])
     assert hashlib.sha1(",".join(test).encode()).hexdigest() == "4c7c11da96356533c08bd1eeef8d7c95be79666b"
+
+
+def test_one_heartbeat_for_the_screen():
+    """Two tones where they are, the murmur between them, nothing drawn from too few beats."""
+    from cardio import murmur as mm
+    x, _, states = _heart([800] * 10, murmur=0.4)
+    c = mm.heart_cycle(x, states, (states == sg.SYS) * 0.9)
+    curve, prob, at = np.array(c["curve"]), np.array(c["murmur"]), np.linspace(0, 1, 120)
+    assert len(curve) == len(prob) == 120 and curve.max() == 1 and curve.min() >= 0
+    assert abs(c["cycle_ms"] - 800) < 60 and c["beats"] >= 8 and 0 < c["s1_end"] < c["s2_start"] < c["s2_end"] < 1
+    s1, s2 = at < c["s1_end"], (at > c["s2_start"]) & (at < c["s2_end"])
+    systole, diastole = (at > c["s1_end"] + 0.05) & (at < c["s2_start"] - 0.05), at > c["s2_end"] + 0.15
+    assert min(curve[s1].max(), curve[s2].max()) > 0.8 > curve[diastole].mean()
+    assert curve[systole].mean() > curve[diastole].mean() + 0.1 and prob[systole].mean() > 0.7 > 0.2 > prob[diastole].mean()
+    assert mm.heart_cycle(x, states)["murmur"] == []
+    short, _, few = _heart([800] * 3)
+    assert mm.heart_cycle(short, few) is None

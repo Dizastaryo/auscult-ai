@@ -64,6 +64,19 @@ struct ResultView: View {
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
 
+            if let beat = a.shownCycle {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("Один удар сердца")).font(Typo.sans(16, .semibold))
+                        Text(Texts.heartbeat(beat, a)).font(Typo.small).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    HeartbeatPicture(cycle: beat, murmur: (a.child?.murmurProbability ?? 0) >= 0.5)
+                    Text(Texts.heartbeatFacts(beat)).font(Typo.sans(12)).foregroundStyle(Palette.ink3)
+                }
+                .cardStyle(radius: 20)
+                .accessibilityElement(children: .combine)
+            }
+
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(text: a.branch == .child ? L("Где модель услышала шум") : L("Записи"))
                 ForEach(Array(a.recordings.enumerated()), id: \.offset) { i, r in

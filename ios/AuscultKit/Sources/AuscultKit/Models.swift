@@ -294,6 +294,48 @@ public struct ResultDetail: Codable, Equatable, Sendable {
     }
 }
 
+/// One heartbeat as the model heard it: the median of a recording's beats, from the first tone to the next first tone.
+public struct HeartCycle: Codable, Equatable, Sendable {
+    public var curve: [Double]           // loudness 0...1 on an even time axis
+    public var murmur: [Double]          // 0...1, how likely a murmur sounds there; empty for adults
+    public var s1End: Double
+    public var s2Start: Double
+    public var s2End: Double
+    public var cycleMs: Int
+    public var beats: Int
+
+    public init(curve: [Double], murmur: [Double], s1End: Double, s2Start: Double, s2End: Double, cycleMs: Int, beats: Int) {
+        self.curve = curve
+        self.murmur = murmur
+        self.s1End = s1End
+        self.s2Start = s2Start
+        self.s2End = s2End
+        self.cycleMs = cycleMs
+        self.beats = beats
+    }
+
+    public enum Part: Sendable { case tone, quiet, murmur }
+
+    /// What the piece between points i and i + 1 is. A tone is never called a murmur.
+    public func part(_ i: Int) -> Part {
+        let t = (Double(i) + 0.5) / Double(max(curve.count - 1, 1))
+        if t < s1End || (t > s2Start && t < s2End) { return .tone }
+        return i + 1 < murmur.count && (murmur[i] + murmur[i + 1]) / 2 > 0.5 ? .murmur : .quiet
+    }
+
+    public var hasMurmur: Bool { (0..<max(curve.count - 1, 0)).contains { part($0) == .murmur } }
+
+    /// The curve as stretches of one kind: from point `from` to point `to`, both included; the next stretch starts where the last one ends.
+    public var runs: [(from: Int, to: Int, part: Part)] {
+        var out: [(from: Int, to: Int, part: Part)] = []
+        for i in 0..<max(curve.count - 1, 0) {
+            let p = part(i)
+            if let last = out.last, last.part == p { out[out.count - 1].to = i + 1 } else { out.append((from: i, to: i + 1, part: p)) }
+        }
+        return out
+    }
+}
+
 public struct Analysis: Codable, Equatable, Sendable {
     public struct Recording: Codable, Equatable, Sendable {
         public var site: Site?
@@ -302,6 +344,7 @@ public struct Analysis: Codable, Equatable, Sendable {
         public var quality: [String]
         public var used: Bool
         public var attention: [Double]
+        public var cycle: HeartCycle?                 // nil for a noisy recording, too few beats, or a check made before this was added
     }
     public struct Child: Codable, Equatable, Sendable {
         public struct Defect: Codable, Equatable, Sendable {
@@ -337,6 +380,13 @@ public struct Analysis: Codable, Equatable, Sendable {
     public var child: Child?
     public var adult: Adult?
     public var seconds: Double
+
+    /// The beat to show: where the murmur is heard best when the model hears one, else the one made of the most beats.
+    public var shownCycle: HeartCycle? {
+        let all = recordings.compactMap(\.cycle).filter { $0.curve.count > 1 }
+        if (child?.murmurProbability ?? 0) >= 0.5, let best = all.filter(\.hasMurmur).max(by: { $0.murmur.reduce(0, +) < $1.murmur.reduce(0, +) }) { return best }
+        return all.max { $0.beats < $1.beats }
+    }
 }
 
 // ---------- login
