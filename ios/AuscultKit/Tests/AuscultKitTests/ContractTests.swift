@@ -43,7 +43,7 @@ final class ContractTests: XCTestCase {
         let alia = me.people[1]
         XCTAssertEqual(alia.branch, .child)
         XCTAssertEqual(alia.model, "детская")
-        XCTAssertEqual(alia.birthMonth, 3)
+        XCTAssertTrue((1...12).contains(try XCTUnwrap(alia.birthMonth)))       // the fixtures' ages are kept, so the month moves
         XCTAssertEqual(me.people[0].reliability, "limited")         // 34: the adults' model is reliable from 40
     }
 
