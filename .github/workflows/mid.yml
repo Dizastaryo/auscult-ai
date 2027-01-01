@@ -1,5 +1,6 @@
 # The middle-sized children's network (ml/docs/server_network.md) is trained here on CPUs: python -m cardio.distill_cached train, one job per
-# fold, two sessions each (a job may last six hours). Started on purpose only: git push origin HEAD:compute/mid-<anything>
+# fold, two sessions each (a job may last six hours). Started on purpose only, the folds are named in the branch:
+# git push origin HEAD:compute/mid-012-<anything> trains folds 0, 1 and 2
 # The repository is public, so what must stay private travels encrypted with the secret MID_KEY: the teacher's answers (release
 # "compute-weights") and the networks (artifacts). The scores of the public datasets' children are plain.
 name: mid
@@ -28,7 +29,14 @@ jobs:
   data:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs: { folds: "${{ steps.folds.outputs.folds }}" }
     steps:
+      - id: folds
+        env: { REF: "${{ github.ref_name }}" }
+        run: |
+          digits="$(echo "$REF" | sed -nE 's#^compute/mid-([0-4]+)-.*#\1#p')"
+          [ -n "$digits" ] || { echo "the branch must be compute/mid-<folds>-<anything>"; exit 1; }
+          echo "folds=[$(echo "$digits" | sed 's/./&,/g; s/,$//')]" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
@@ -53,7 +61,7 @@ jobs:
     timeout-minutes: 355
     strategy: &folds
       fail-fast: false
-      matrix: { fold: [0, 1, 2, 3, 4] }
+      matrix: { fold: "${{ fromJSON(needs.data.outputs.folds) }}" }
     steps: &session
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -97,7 +105,7 @@ jobs:
         with: { name: "mid-${{ matrix.fold }}-${{ github.job }}-results", path: results, retention-days: 30 }
 
   second:
-    needs: first
+    needs: [data, first]
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy: *folds
