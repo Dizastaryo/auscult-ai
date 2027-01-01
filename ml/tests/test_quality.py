@@ -73,3 +73,11 @@ def test_one_heartbeat_for_the_screen():
     assert mm.heart_cycle(x, states)["murmur"] == []
     short, _, few = _heart([800] * 3)
     assert mm.heart_cycle(short, few) is None
+
+
+def test_what_counts_as_coloured():
+    from cardio.heartbeat_check import coloured, interval
+    c = {"curve": [0.5] * 120, "s1_end": 0.2, "s2_start": 0.5, "s2_end": 0.7, "murmur": [1.0 if 0.2 < i / 119 < 0.5 else 0.0 for i in range(120)]}
+    assert coloured(c)["systole"] > 0.9 and coloured(c)["diastole"] == 0
+    lo, hi = interval(8, 10)
+    assert lo < 0.8 < hi and abs(lo - 0.49) < 0.01 and abs(hi - 0.943) < 0.01           # Wilson's interval of 8 of 10
