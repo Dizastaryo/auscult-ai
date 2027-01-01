@@ -290,16 +290,27 @@ public actor MockServer: Transport {
         }
     }
 
+    /// Two real beats (children of the open CirCor set, as the server drew them), so the screenshots show what the app shows.
+    private static let quietBeat: [Double] = [
+        0.17, 0.17, 0.2, 0.26, 0.32, 0.39, 0.47, 0.55, 0.62, 0.64, 0.64, 0.65, 0.63, 0.59, 0.56, 0.52, 0.46, 0.39, 0.33, 0.31,
+        0.28, 0.26, 0.24, 0.22, 0.2, 0.17, 0.15, 0.14, 0.14, 0.14, 0.13, 0.13, 0.13, 0.13, 0.13, 0.12, 0.12, 0.13, 0.13, 0.14,
+        0.16, 0.16, 0.15, 0.15, 0.15, 0.14, 0.13, 0.12, 0.11, 0.12, 0.14, 0.15, 0.15, 0.16, 0.17, 0.17, 0.14, 0.12, 0.11, 0.12,
+        0.15, 0.17, 0.26, 0.5, 0.74, 0.97, 0.98, 0.99, 1, 0.86, 0.68, 0.5, 0.38, 0.33, 0.27, 0.22, 0.21, 0.19, 0.17, 0.16,
+        0.16, 0.15, 0.14, 0.14, 0.14, 0.14, 0.13, 0.12, 0.11, 0.11, 0.14, 0.17, 0.17, 0.15, 0.14, 0.12, 0.12, 0.12, 0.14, 0.15,
+        0.16, 0.16, 0.16, 0.17, 0.2, 0.18, 0.16, 0.14, 0.14, 0.14, 0.13, 0.12, 0.12, 0.1, 0.11, 0.13, 0.13, 0.12, 0.12, 0.12]
+    private static let murmurBeat: [Double] = [
+        0.44, 0.44, 0.47, 0.58, 0.69, 0.8, 0.85, 0.88, 0.91, 0.93, 0.96, 0.98, 1, 0.96, 0.89, 0.81, 0.75, 0.69, 0.63, 0.57,
+        0.55, 0.54, 0.54, 0.53, 0.56, 0.58, 0.61, 0.63, 0.63, 0.65, 0.66, 0.65, 0.65, 0.65, 0.65, 0.66, 0.66, 0.63, 0.62, 0.62,
+        0.63, 0.63, 0.62, 0.62, 0.62, 0.62, 0.6, 0.6, 0.58, 0.56, 0.56, 0.55, 0.55, 0.53, 0.53, 0.52, 0.51, 0.49, 0.48, 0.48,
+        0.48, 0.51, 0.6, 0.68, 0.75, 0.78, 0.81, 0.83, 0.83, 0.82, 0.8, 0.75, 0.69, 0.62, 0.52, 0.41, 0.33, 0.28, 0.22, 0.17,
+        0.14, 0.11, 0.1, 0.1, 0.12, 0.14, 0.18, 0.23, 0.24, 0.28, 0.28, 0.25, 0.21, 0.2, 0.18, 0.18, 0.16, 0.14, 0.14, 0.15,
+        0.14, 0.13, 0.13, 0.15, 0.18, 0.21, 0.26, 0.28, 0.27, 0.27, 0.27, 0.26, 0.25, 0.24, 0.23, 0.22, 0.18, 0.18, 0.24, 0.26]
+
     static func heartCycle(murmur: Bool, child: Bool) -> HeartCycle {
-        var curve: [Double] = [], heard: [Double] = []
-        for i in 0..<120 {
-            let t = Double(i) / 119
-            let first = 0.95 * exp(-pow((t - 0.1) / 0.06, 2)), second = 0.8 * exp(-pow((t - 0.57) / 0.05, 2))
-            let between = murmur && t > 0.2 && t < 0.48
-            curve.append([0.1, first, second, between ? 0.6 : 0].max()!)
-            heard.append(between ? 0.95 : 0.03)
-        }
-        return HeartCycle(curve: curve, murmur: child ? heard : [], s1End: 0.2, s2Start: 0.48, s2End: 0.68, cycleMs: 560, beats: 41)
+        let s1 = murmur ? 0.236 : 0.22, s2 = murmur ? 0.473 : 0.477
+        let heard = (0..<120).map { i in murmur && Double(i) / 119 > s1 - 0.02 && Double(i) / 119 < s2 + 0.02 ? 0.95 : 0.03 }
+        return HeartCycle(curve: murmur ? murmurBeat : quietBeat, murmur: child ? heard : [], s1End: s1, s2Start: s2,
+                          s2End: murmur ? 0.673 : 0.697, cycleMs: 560, beats: 41)
     }
 
     static func result(id: String, person: Person, sites: [Site], signs: Bool, at: Date, chatId: String?) -> ResultDetail {
