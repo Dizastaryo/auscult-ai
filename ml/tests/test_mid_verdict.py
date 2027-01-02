@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cardio.mid_verdict import verdict
+from cardio.mid_verdict import pair_verdict, verdict
 
 
 def _tables(gap: float, hurt: float = 0.0, n: int = 1000, seed: int = 0):
@@ -35,3 +35,15 @@ def test_the_same_network_does_not_replace_itself_and_other_children_are_refused
     assert r["unclear"]["difference"] == 0 and r["replaces"] is False
     with pytest.raises(AssertionError, match="other children"):
         verdict(old[old.fold != "4"], device, old, n=10)
+
+
+def test_the_pair_is_judged_on_the_fresh_folds_only():
+    old, old_device = _tables(2.5)
+    noise, device = _tables(3.0, seed=1)
+    r = pair_verdict(noise, device, old, old_device, (5.0, 8.0), n=200)
+    assert r["fresh_children"] == 400 and r["unclear_under_noise_change"]["ci95"][1] < 0                # two independent ears hear more
+    assert r["checks"]["1 fresh: AUROC not lower by more than 0.01"] and r["checks"]["6 at most twice the time"]
+    spoilt = noise.assign(score=noise.score.where(~noise.fold.isin(["0", "1", "2"]), -noise.score))      # the old folds may say anything about AUROC
+    assert pair_verdict(spoilt, device, old, old_device, n=20)["auroc_fresh"] == r["auroc_fresh"]
+    with pytest.raises(AssertionError, match="different children"):
+        pair_verdict(noise[noise.fold != "4"], device, old, old_device, n=10)
